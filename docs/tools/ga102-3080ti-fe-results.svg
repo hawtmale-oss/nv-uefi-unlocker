@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="512" viewBox="0 0 820 512" role="img" aria-label="RTX 3080 Ti FE (GA102) Verified Same-Boot A/B Results">
+<style>
+.bg{fill:#ffffff}.fg{fill:#1f2328}.mut{fill:#59636e}.brd{fill:none;stroke:#d0d7de}.trk{fill:#e6ebf0}.lock{fill:#9ea7b3}.quad{fill:#7c3aed}.tens{fill:#0e7490}.pwr{fill:#d97706}.ok-bg{fill:#ecfdf5;stroke:#a7f3d0}.ok-fg{fill:#047857}text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif}@media (prefers-color-scheme:dark){.bg{fill:#0d1117}.fg{fill:#e6edf3}.mut{fill:#8b949e}.brd{stroke:#30363d}.trk{fill:#21262d}.lock{fill:#484f58}.quad{fill:#a78bfa}.tens{fill:#22d3ee}.pwr{fill:#fbbf24}.ok-bg{fill:#052e16;stroke:#047857}.ok-fg{fill:#34d399}}
+</style>
+<rect class="bg" width="820" height="512" rx="12"/>
+<text class="fg" x="24" y="34" font-size="17" font-weight="700">RTX 3080 Ti FE (GA102 · 10de:2208) — Verified Same-Boot A/B Results</text>
+<text class="mut" x="24" y="54" font-size="12">Win11 26H2 · Consumer Driver 621.47 (LEGACY) · Secure Boot ON (MOK) · ReBAR 16 GiB · Volatile Overrides (Zero Flash)</text>
+<rect class="ok-bg" x="656" y="18" width="140" height="24" rx="12"/>
+<text class="ok-fg" x="726" y="34" font-size="11" font-weight="600" text-anchor="middle">0 ms HW Slowdown</text>
+<line class="brd" x1="24" y1="68" x2="796" y2="68"/>
+
+<!-- SECTION 1: QUADRO 0x823808 OPENGL CAD -->
+<text class="fg" x="24" y="92" font-size="13.5" font-weight="700">1. Quadro Hardware Graphics (0x823808 = 0x03900888 · READOUT_0: 0x233 → 0x300)</text>
+<text class="mut" x="24" y="108" font-size="11">OpenGL 4.6 · 1920×1080 FBO · consumer GeForce driver 621.47 (no Quadro driver, no PCI ID spoof) · grey = stock · purple = Quadro</text>
+
+<text class="fg" x="24" y="132" font-size="12">GL_LINE_SMOOTH (960k lines)</text>
+<rect class="trk" x="236" y="122" width="320" height="12" rx="3"/>
+<rect class="quad" x="236" y="122" width="293.0" height="12" rx="3"/>
+<rect class="lock" x="236" y="122" width="10.5" height="12" rx="3"/>
+<text class="fg" x="796" y="132" font-size="11.5" font-weight="600" text-anchor="end">48.0 → 1,341.6 fps (27.95×)</text>
+
+<text class="fg" x="24" y="156" font-size="12">GL_LIGHT_MODEL_TWO_SIDE</text>
+<rect class="trk" x="236" y="146" width="320" height="12" rx="3"/>
+<rect class="quad" x="236" y="146" width="269.2" height="12" rx="3"/>
+<rect class="lock" x="236" y="146" width="10.5" height="12" rx="3"/>
+<text class="fg" x="796" y="156" font-size="11.5" font-weight="600" text-anchor="end">169.5 → 4,353.1 fps (25.68×)</text>
+
+<text class="fg" x="24" y="180" font-size="12">CAD Shaded + AA Wireframe</text>
+<rect class="trk" x="236" y="170" width="320" height="12" rx="3"/>
+<rect class="quad" x="236" y="170" width="320.0" height="12" rx="3"/>
+<rect class="lock" x="236" y="170" width="10.5" height="12" rx="3"/>
+<text class="fg" x="796" y="180" font-size="11.5" font-weight="600" text-anchor="end">29.8 → 908.8 fps (30.50×)</text>
+
+<line class="brd" x1="24" y1="198" x2="796" y2="198"/>
+
+<!-- SECTION 2: 2x TENSOR CORE CUBLAS GEMM -->
+<text class="fg" x="24" y="222" font-size="13.5" font-weight="700">2. 2× Tensor Core Rates (SS0 = 0x88888888 · SS1 = 0x8 · READOUT_1 = 0x0)</text>
+<text class="mut" x="24" y="238" font-size="11">cublas64_12.dll · random 8192×8192 GEMM · 500 W cap · grey = stock clamped · cyan = unlocked</text>
+
+<text class="fg" x="24" y="262" font-size="12">BF16 (FP32 accumulate)</text>
+<rect class="trk" x="236" y="252" width="320" height="12" rx="3"/>
+<rect class="tens" x="236" y="252" width="318.7" height="12" rx="3"/>
+<rect class="lock" x="236" y="252" width="192.9" height="12" rx="3"/>
+<text class="fg" x="796" y="262" font-size="11.5" font-weight="600" text-anchor="end">68.5 → 113.2 TF (2.05×/clk)</text>
+
+<text class="fg" x="24" y="286" font-size="12">FP16 (FP32 accumulate)</text>
+<rect class="trk" x="236" y="276" width="320" height="12" rx="3"/>
+<rect class="tens" x="236" y="276" width="297.2" height="12" rx="3"/>
+<rect class="lock" x="236" y="276" width="192.8" height="12" rx="3"/>
+<text class="fg" x="796" y="286" font-size="11.5" font-weight="600" text-anchor="end">68.4 → 105.5 TF (1.88×/clk)</text>
+
+<text class="fg" x="24" y="310" font-size="12">TF32 (FP32 accumulate)</text>
+<rect class="trk" x="236" y="300" width="320" height="12" rx="3"/>
+<rect class="tens" x="236" y="300" width="171.3" height="12" rx="3"/>
+<rect class="lock" x="236" y="300" width="110.7" height="12" rx="3"/>
+<text class="fg" x="796" y="310" font-size="11.5" font-weight="600" text-anchor="end">39.3 → 60.8 TF (2.01×/clk)</text>
+
+<line class="brd" x1="24" y1="328" x2="796" y2="328"/>
+
+<!-- SECTION 3: ZERO-FLASH VIX 350W -> 500W SCALING -->
+<text class="fg" x="24" y="352" font-size="13.5" font-weight="700">3. Zero-Flash VIX Power Scaling (ampere-relocated-v1 · 350 W → 500 W)</text>
+<text class="mut" x="24" y="368" font-size="11">Same-boot nvidia-smi -pl sweep · FP16_FP32acc unlocked · stock OCP / PCIe slot / connector current limits preserved</text>
+
+<text class="fg" x="24" y="392" font-size="12">350 W (Stock Default)</text>
+<rect class="trk" x="236" y="382" width="320" height="11" rx="3"/>
+<rect class="lock" x="236" y="382" width="221.8" height="11" rx="3"/>
+<text class="fg" x="796" y="392" font-size="11.5" text-anchor="end">346.6 W avg · 90.5 TF · 1,267 MHz</text>
+
+<text class="fg" x="24" y="414" font-size="12">400 W (Stock Max)</text>
+<rect class="trk" x="236" y="404" width="320" height="11" rx="3"/>
+<rect class="pwr" x="236" y="404" width="253.2" height="11" rx="3"/>
+<text class="fg" x="796" y="414" font-size="11.5" text-anchor="end">395.7 W avg · 97.1 TF · 1,345 MHz</text>
+
+<text class="fg" x="24" y="436" font-size="12">450 W (VIX Override)</text>
+<rect class="trk" x="236" y="426" width="320" height="11" rx="3"/>
+<rect class="pwr" x="236" y="426" width="282.5" height="11" rx="3"/>
+<text class="fg" x="796" y="436" font-size="11.5" text-anchor="end">441.4 W avg · 102.8 TF · 1,414 MHz</text>
+
+<text class="fg" x="24" y="458" font-size="12" font-weight="600">500 W (VIX Override)</text>
+<rect class="trk" x="236" y="448" width="320" height="11" rx="3"/>
+<rect class="pwr" x="236" y="448" width="318.4" height="11" rx="3"/>
+<text class="fg" x="796" y="458" font-size="11.5" font-weight="600" text-anchor="end">497.5 W peak · 102.4 TF · 1,482 MHz</text>
+
+<line class="brd" x1="24" y1="476" x2="796" y2="476"/>
+<text class="mut" x="24" y="496" font-size="11">Peak cuBLAS: BF16 113.6 TF · FP16 111.5 TF · TF32 62.2 TF · GTA 6 (HWiNFO64): 2,115–2,160 MHz (2,235 peak) · 456.5 W · 8-pin #2 208.0 W · HV0 393.3 W</text>
+</svg>

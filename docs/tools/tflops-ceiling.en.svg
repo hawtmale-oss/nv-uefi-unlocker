@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="620" viewBox="0 0 720 620" role="img" aria-label="Theoretical post-unlock ceiling chart · FP16">
 <style>
-.bg{fill:#fff}.fg{fill:#111}.mut{fill:#666}.brd{fill:none;stroke:#ddd}.trk{fill:#eceef0}.g20{fill:#4d7c0f}.g30{fill:#0e7490}.g40{fill:#c2410c}.g9{fill:#78350f}.g10{fill:#92400e}.g16{fill:#d97706}.lock{fill:#b9bec4}text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif}@media (prefers-color-scheme:dark){.bg{fill:#111417}.fg{fill:#e6e8ea}.mut{fill:#9aa3ad}.brd{stroke:#333a42}.trk{fill:#232a31}.lock{fill:#5b636c}.g20{fill:#a3e635}.g30{fill:#22d3ee}.g40{fill:#fb923c}.g9{fill:#b45309}.g10{fill:#92400e}.g16{fill:#d97706}}
+.bg{fill:#fff}.fg{fill:#111}.mut{fill:#666}.brd{fill:none;stroke:#ddd}.trk{fill:#eceef0}.g20{fill:#4d7c0f}.g30{fill:#0e7490}.g40{fill:#c2410c}.g9{fill:#78350f}.g10{fill:#92400e}.g16{fill:#d97706}.lock{fill:#b9bec4}.hi{fill:#ecfeff;stroke:#0891b2;stroke-width:1}.meas{fill:#7c3aed}.hi-fg{fill:#0e7490}text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif}@media (prefers-color-scheme:dark){.bg{fill:#111417}.fg{fill:#e6e8ea}.mut{fill:#9aa3ad}.brd{stroke:#333a42}.trk{fill:#232a31}.lock{fill:#5b636c}.g20{fill:#a3e635}.g30{fill:#22d3ee}.g40{fill:#fb923c}.g9{fill:#b45309}.g10{fill:#92400e}.g16{fill:#d97706}.hi{fill:#083344;stroke:#22d3ee}.meas{fill:#a78bfa}.hi-fg{fill:#67e8f9}}
 </style>
 <rect class="bg" width="720" height="620" rx="10"/>
 <text class="fg" x="20" y="36" font-size="16" font-weight="600">Theoretical post-unlock ceiling · FP16</text>
 <text class="mut" x="20" y="57" font-size="12">Tensor cores · FP32 accumulate · halved from factory · dense TFLOPS · no sparsity</text>
-<text class="mut" x="20" y="78" font-size="12">grey = as shipped (clamped) · colour = theoretical post-unlock ceiling · peak 330.3 TFLOPS</text>
+<text class="mut" x="20" y="78" font-size="12">grey = as shipped (clamped) · colour = theoretical ceiling · purple marker = RTX 3080 Ti FE measured (113.6 TF BF16 @ 500 W)</text>
 <line class="brd" x1="20" y1="92" x2="700" y2="92"/>
 <text class="mut" x="34" y="116" font-size="11" text-anchor="end">1</text>
 <text class="fg" x="44" y="116" font-size="12">RTX 4090</text>
@@ -69,13 +69,15 @@
 <rect class="g40" x="252.0" y="285.0" width="141.8" height="9" rx="2"/>
 <rect class="lock" x="252.0" y="285.0" width="70.9" height="9" rx="2"/>
 <text class="fg" x="700" y="292" font-size="11" text-anchor="end">71.0 → 141.9</text>
-<text class="mut" x="34" y="314" font-size="11" text-anchor="end">10</text>
-<text class="fg" x="44" y="314" font-size="12">RTX 3080 Ti</text>
-<text class="mut" x="44" y="314" font-size="11"><tspan x="129.2">GA102 · 80 SM</tspan></text>
+<rect class="hi" x="16" y="300" width="688" height="21" rx="4"/>
+<text class="hi-fg" x="34" y="314" font-size="11" font-weight="700" text-anchor="end">★10</text>
+<text class="fg" x="44" y="314" font-size="12" font-weight="700">RTX 3080 Ti FE</text>
+<text class="mut" x="44" y="314" font-size="11"><tspan x="142.0">GA102 · 80 SM</tspan></text>
 <rect class="trk" x="252" y="307" width="330" height="9" rx="2"/>
 <rect class="g30" x="252.0" y="307.0" width="136.3" height="9" rx="2"/>
-<rect class="lock" x="252.0" y="307.0" width="68.1" height="9" rx="2"/>
-<text class="fg" x="700" y="314" font-size="11" text-anchor="end">68.2 → 136.4</text>
+<rect class="meas" x="252.0" y="307.0" width="113.5" height="9" rx="2"/>
+<rect class="lock" x="252.0" y="307.0" width="68.4" height="9" rx="2"/>
+<text class="fg" x="700" y="314" font-size="11" font-weight="700" text-anchor="end">68.4 → 113.6*</text>
 <text class="mut" x="34" y="336" font-size="11" text-anchor="end">11</text>
 <text class="fg" x="44" y="336" font-size="12">Titan RTX</text>
 <text class="mut" x="44" y="336" font-size="11"><tspan x="114.8">TU102 · 72 SM</tspan></text>
@@ -130,7 +132,10 @@
 <rect class="g40" x="252.0" y="483.0" width="88.2" height="9" rx="2"/>
 <rect class="lock" x="252.0" y="483.0" width="44.1" height="9" rx="2"/>
 <text class="fg" x="700" y="490" font-size="11" text-anchor="end">44.1 → 88.3</text>
-<text class="mut" x="20" y="514" font-size="11">……42 more not drawn; the interactive version has all of them: docs/tools/tflops-ceiling.html</text>
+<text class="mut" x="20" y="510" font-size="11">……42 more not drawn; the interactive version has all of them: docs/tools/tflops-ceiling.html</text>
+<rect class="hi" x="20" y="517" width="680" height="37" rx="5"/>
+<text class="hi-fg" x="30" y="532" font-size="11" font-weight="700">★ Fork measured · RTX 3080 Ti FE (GA102 · 500 W same-boot A/B · 136.4 TF theoretical ceiling):</text>
+<text class="fg" x="30" y="547" font-size="11">BF16 68.5 → 113.6* TF (2.05×/clk) · FP16 68.4 → 105.5 TF · TF32 39.3 → 62.2 TF · Quadro 0x823808 OpenGL 25.7×–30.5×</text>
 <line class="brd" x1="20" y1="560" x2="700" y2="560"/>
 <text class="mut" x="20" y="574" font-size="11">value = SM × FMA/SM/clk × 2 × boost clock; unlock restores the whitepaper rate (×2 on clamped paths)</text>
 <text class="mut" x="20" y="590" font-size="11">real results land lower: power limits, memory bandwidth and library routing each take a cut</text>

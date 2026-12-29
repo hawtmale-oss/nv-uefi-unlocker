@@ -1,36 +1,49 @@
-> **English-first fork (`hawtmale-oss/nv-uefi-unlocker`)** of [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker). English documentation is primary here (`*.md`; original Chinese preserved as `*.zh.md`). Includes opt-in Ampere/Ada Quadro `0x823808` hardware-graphics unlock + `ssdiag` `READOUT_0` decode ([upstream PR #372](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/372)); see [`hawtmale-oss/ga102-3080ti-research`](https://github.com/hawtmale-oss/ga102-3080ti-research) for reproducible OpenGL CAD (`25.7×–30.5×`) and `2×` Tensor A/B benchmarks.
+# nv-uefi-unlocker (English-First Fork + Quadro `0x823808` Unlock) · [FAQ](docs/faq.md)
 
-# nv-uefi-unlocker: Revert Gimpvidia's limit · [FAQ](docs/faq.md)
+[English](README.md) | [中文](README.zh.md) · Upstream: [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) · Research & Benchmarks: [`hawtmale-oss/ga102-3080ti-research`](https://github.com/hawtmale-oss/ga102-3080ti-research)
 
-## UPDATE: 2026/11/12 UTC+8 Wait, how did Gimpvidia's job title get reverted too??!!
-## UPDATE: 2026/11/24 UTC+8 Turns out writing 0x88888888 makes Gimpvidia resign, and writing 0x00000000 reinstates him
+[![PR #372](https://img.shields.io/badge/Upstream%20PR-%23372%20Quadro%200x823808-7c3aed)](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/372)
+[![Issue #373](https://img.shields.io/badge/Hardware%20Report-%23373%20RTX%203080%20Ti%20FE-0e7490)](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/373)
+[![VIX #51](https://img.shields.io/badge/VIX%20500W%20Report-%2351%20Ampere%20GA102-d97706)](https://github.com/Panchovix/nvidia-vbios-vix-editor/issues/51)
+[![GeForce](https://img.shields.io/badge/GeForce-GTX%2016%20%7C%20RTX%2020%2F30%2F40-green)](docs/compatibility.md)
+[![license](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-[English](README.md) | [中文](README.zh.md)
+## Featured Verified Results — RTX 3080 Ti FE (GA102 · `10de:2208`)
+
+Tested live on **NVIDIA GeForce RTX 3080 Ti Founders Edition** (`GA102`, `94.02.71.00.ca`, Gigabyte X570 AORUS ELITE WIFI `F41a`, Ryzen 7 5800X3D, Windows 11 26H2, consumer driver `621.47` LEGACY, Secure Boot ON via MOK, ReBAR 16 GiB). Zero VBIOS flashing — 100% volatile overrides, `0 ms` HW thermal/power braking across every benchmark.
+
+![RTX 3080 Ti FE Verified Same-Boot A/B Results](docs/tools/ga102-3080ti-fe-results.svg)
+
+| Unlock | Mechanism | Stock State | Verified Live Result (Same-Boot A/B) | Upstream Link |
+| --- | --- | --- | --- | --- |
+| **Quadro Hardware Graphics (`25.7×–30.5×`)** | `quadro = true` in `\tx.ini` (`0x823808 = 0x03900888` behind `FEAT_OVR_PLM`, no payload change, consumer GeForce driver) | `READOUT_0 = 0x233` (`SMOOTHLINE=C3`, `TWOSIDED=C3`, `TFQ=off`) | **`READOUT_0 = 0x300` (all `QUADRO`, `TFQ=ON`)**: `GL_LINE_SMOOTH` **`48.0 → 1,341.6 fps` (`27.95×`)**, `GL_LIGHT_MODEL_TWO_SIDE` **`169.5 → 4,353.1 fps` (`25.68×`)**, combined CAD wireframe **`29.8 → 908.8 fps` (`30.50×`)** | [PR #372](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/372) · [#169](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/169#issuecomment-8168575759) |
+| **`2×` Tensor Core Compute (`1.88×–2.05×/clk`)** | `SS0 = 0x88888888`, `SS1 = 0x8` (`FEAT_OVR_PLM = 0xffffffff`) | `READOUT_1 = 0x00400080` (half-rate FP32-acc) | **`READOUT_1 = 0x0`**: `BF16` **`68.5 → 113.2 TFLOPS`** (`113.6` peak, **`2.05×/clk`**), `FP16` **`68.4 → 105.5 TFLOPS`** (**`1.88×/clk`**), `TF32` **`39.3 → 60.8 TFLOPS`** (`62.2` peak, **`2.01×/clk`**) | [Report #373](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/373) |
+| **Zero-Flash `500 W` VIX Power Unlock** | `nvidia-vbios-vix-editor` `ampere-relocated-v1` (`power_max_w=500`, `connector_1/2/sum` raised, OCP/slot stock) | `350 W` def / `400 W` max (`~1,950 MHz` gaming) | **`497.5 W` peak** cuBLAS (`350→400→450→500 W` staircase, `0 ms` HW slowdown); **GTA 6:** sustained **`2,115–2,160 MHz`** (`2,235 MHz` peak), `456.5 W`, `8-pin #2 = 208.0 W`, `HV0 = 393.3 W` | [VIX #51](https://github.com/Panchovix/nvidia-vbios-vix-editor/issues/51) |
+
+```ini
+# Enable both 2x Tensor + Quadro hardware graphics in \tx.ini (Ampere/Ada):
+quadro = true
+```
+
+---
+
+## Global TFLOPS Ceiling Chart (with RTX 3080 Ti FE Measured Overlay)
 
 **Your GeForce runs AI at half speed — this fixes it before the driver even loads.**
 
-## **["U SAY WHAT? — Gimpvidia's limit can be reverted???"](https://physicsdolphin.github.io/nv-uefi-unlocker/tools/tflops-ceiling.html)**
+[![Theoretical post-unlock ceiling chart with RTX 3080 Ti FE measured overlay](docs/tools/tflops-ceiling.en.svg)](https://physicsdolphin.github.io/nv-uefi-unlocker/tools/tflops-ceiling.html)
 
-[![version](https://img.shields.io/badge/version-2.3.0--rc5-brightgreen)](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc5)
-[![GeForce](https://img.shields.io/badge/GeForce-GTX%2016%20%7C%20RTX%2020%2F30%2F40-green)](docs/compatibility.md)
-[![platform](https://img.shields.io/badge/platform-UEFI%20pre%20driver%20%7C%20Win%20%2F%20Linux%20%2F%20Hackintosh-blue)](docs/faq.md)
-[![license](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
-[![stars](https://img.shields.io/github/stars/physicsdolphin/nv-uefi-unlocker?label=stars&color=yellow)](https://github.com/physicsdolphin/nv-uefi-unlocker/stargazers)
+*Theoretical post-unlock ceiling chart (FP16 · desktop, with our RTX 3080 Ti FE measured `68.4 → 113.6 TFLOPS` BF16 overlay highlighted at ★10) — [open the interactive version](https://physicsdolphin.github.io/nv-uefi-unlocker/tools/tflops-ceiling.html). See [the theoretical uplift analysis](docs/theoretical-uplift.md) and [reproducible benchmark scripts](https://github.com/hawtmale-oss/ga102-3080ti-research).*
 
-## A UEFI pre-driver NVIDIA GPU unlocker for the GTX 16 + RTX 20 + RTX 30 + RTX 40 series ##
+## A UEFI pre-driver NVIDIA GPU unlocker for the GTX 16 + RTX 20 + RTX 30 + RTX 40 series
 
-Unlock your NVIDIA GPU’s Tensor compute performance. Boot from a USB stick, unlock, and continue into Windows, Linux, or any other operating system. No VBIOS flashing is needed; powering off clears the unlock.
+Unlock your NVIDIA GPU’s Tensor compute performance (and opt-in Ampere/Ada Quadro OpenGL hardware graphics). Boot from a USB stick, unlock, and continue into Windows, Linux, or any other operating system. No VBIOS flashing is needed; powering off clears the unlock.
 
 **Read first → [the FAQ](docs/faq.md)** (USB file layout / relock and sleep / Thunderbolt and eGPU / Secure Boot / safety - most operational questions already have answers there; for the background concepts see [what are UEFI / DXE / chain loading](docs/faq.md#uefi-primer))
 
-[Watch the project trailer ↗](https://www.bilibili.com/video/BV1d6xN66ECM/) (Simplified Chinese)
-[Official videos: tool overview ↗](https://www.youtube.com/watch?v=y11Pluqoqhg) · [full unedited walkthrough ↗](https://www.youtube.com/watch?v=hrw1KBTM1EQ)
+[Official videos: tool overview ↗](https://www.youtube.com/watch?v=y11Pluqoqhg) · [full unedited walkthrough ↗](https://www.youtube.com/watch?v=hrw1KBTM1EQ) · [Project trailer ↗](https://www.bilibili.com/video/BV1d6xN66ECM/) (Simplified Chinese)
 
-**Measured up to ~2.6× FP16 / BF16 / TF32 tensor throughput · FP8 up to ~1.9× · +14–75% image / video generation · up to +94% DirectML inference kernels · LLM inference prefill up to +19% (decode +5%) · no VBIOS flashing, cleared by power-off** (per-board data in the [compatibility matrix](docs/compatibility.md); gains are bounded by power limits and precision paths — the LLM row is a dual-GPU MoE end-to-end measurement, not a microbenchmark extrapolation)
-
-[![Theoretical post-unlock ceiling chart](docs/tools/tflops-ceiling.en.svg)](https://physicsdolphin.github.io/nv-uefi-unlocker/tools/tflops-ceiling.html)
-
-*Theoretical post-unlock ceiling chart (FP16 · desktop) — [open the interactive version](https://physicsdolphin.github.io/nv-uefi-unlocker/tools/tflops-ceiling.html): five precision tabs (FP32/TF32/FP16/BF16/FP8), the full GTX 9 – RTX 50 desktop / laptop / pro / mobile-workstation / mining / datacenter lineup, a toggle for as-shipped values; [`?k=fp8`](https://physicsdolphin.github.io/nv-uefi-unlocker/tools/tflops-ceiling.html?k=fp8) deep-links a precision. This is a theoretical yardstick and differs from the measured figures above; see [the theoretical uplift analysis](docs/theoretical-uplift.md).*
+**Measured up to ~2.6× FP16 / BF16 / TF32 tensor throughput · up to 30.5× Quadro OpenGL CAD graphics (`0x823808`) · FP8 up to ~1.9× · +14–75% image / video generation · up to +94% DirectML inference kernels · LLM inference prefill up to +19% (decode +5%) · no VBIOS flashing, cleared by power-off** (per-board data in the [compatibility matrix](docs/compatibility.md))
 
 ## Compatibility at a glance
 
@@ -77,6 +90,7 @@ The table distinguishes before/after measurements, post-unlock-only screenshots 
 | RTX 3080 Laptop | Reports success and ~33% higher BF16; no absolute before/after values | [S18](https://www.bilibili.com/video/BV1d6xN66ECM/?comment_on=1&comment_root_id=318503929089&comment_secondary_id=318523189905) |
 | RTX 3080 Ti Laptop | v2.1.0 success report; another reports BF16 45 → 72 TFLOPS with overclocking also mentioned | [S04](https://www.bilibili.com/video/BV1d6xN66ECM/?comment_on=1&comment_root_id=322101380288&comment_secondary_id=322138152256) · [S09](https://www.bilibili.com/video/BV1d6xN66ECM/?comment_on=1&comment_root_id=322187811968&comment_secondary_id=322187811968) |
 | RTX 3080 Ti 20G (native Tongde) | Unlock succeeds; device ID/VBIOS pending (native Tongde is not necessarily ES — could be a repaired card or ES bare die; no performance numbers) | [community archive](docs/community-reports.md) |
+| **RTX 3080 Ti FE (desktop, X570 + Secure Boot ON + ReBAR 16G)** | **Full EFI + in-OS `ssdiag` `UNLOCKED` (canary intact, survives warm restart with RTD3 off)**; same-boot A/B (500 W VIX cap, driver `621.47` LEGACY): **BF16 68.47 → 113.15 TFLOPS** (`113.59` peak, **2.05×/clk**), **FP16 68.43 → 105.50** (**1.88×/clk**), **TF32 39.31 → 60.82** (`62.18` peak, **2.01×/clk**), FP32 flat; **plus live Quadro `0x823808 = 0x03900888` (`READOUT_0: 0x233 → 0x300`) OpenGL 4.6 A/B: `GL_LINE_SMOOTH` 27.95×, `GL_LIGHT_MODEL_TWO_SIDE` 25.68×, combined CAD wireframe 30.50×** on consumer GeForce driver | [#373](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/373) · [PR #372](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/372) · [#169](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/169#issuecomment-8168575759) |
 | RTX 3080 Ti (desktop, B850) | Three same-seed PNG pairs byte-identical: ComfyUI Krea 2 Turbo INT8 warm run 43.31 → 38.87 s (**-10.3%**), KSampler -15.0%; first B850 platform. Application tier only - no EFI log/readback, tool version unrecorded | [#231](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/231) |
 | RTX 3090 | Headless four-GPU server (ASUS C621E + truncated BMC): transaction 4/4 green (PLM ~72 ms, SS write/read, survives POST-FLR, canary intact); the post-handoff bootmgr/grub black screen was concluded as GOP handle order, fixed by `673b8b9` and default-ON in rc3, with `\tx-gop-no-reorder.txt` as the exit | [#228](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/228) |
 | RTX 3090 20GB OEM (reporter label) | FP16 77.36 → 115.20 TFLOPS; reporter also notes unlock loss after sleep/resume | [S46](https://www.bilibili.com/video/BV1d6xN66ECM/?comment_on=1&comment_root_id=322654906480&comment_secondary_id=322654906480) · [screenshots](docs/community-success.md#s46) |

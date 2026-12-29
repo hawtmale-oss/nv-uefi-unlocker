@@ -6482,11 +6482,23 @@ const SS0_UNLOCK: u32 = 0x8888_8888;
 const SS1_UNLOCK: u32 = 0x8;
 
 // READOUT at 0x409668 per nlzy turing-unlock (TU_FEAT_READOUT).
-const FEAT_TURING: [(&str, u32); 4] = [
+// Turing Quadro override: 0x409654 = FEAT_OVR_QUADRO (same field layout as
+// Ampere/Ada 0x823808), 0x409660 = FECS_FEATURE_READOUT (same role as 0x823814).
+// 0x409658/0x40965C are the ECC-shaped override words (same relative layout as
+// 0x82380C/0x823810). The last three have no public TU10x header name: 670/688
+// read 0xffffff8f (PLM-shaped) and 684 is per-card variable.
+const FEAT_TURING: [(&str, u32); 11] = [
     ("PLM", 0x0040_9650),
+    ("QUADRO", 0x0040_9654),
+    ("ECC", 0x0040_9658),
+    ("ECC_1", 0x0040_965C),
+    ("READOUT_0", 0x0040_9660),
     ("SS0", 0x0040_9664),
     ("READOUT", 0x0040_9668),
     ("SS1", 0x0040_966C),
+    ("UNK_670", 0x0040_9670),
+    ("UNK_684", 0x0040_9684),
+    ("UNK_688", 0x0040_9688),
 ];
 const FEAT_AMPADA: [(&str, u32); 4] = [
     ("PLM", 0x0082_3804),
@@ -6657,6 +6669,17 @@ const PLM_SURVEY: [u32; 26] = [
 const AMPADA_SWEEP: [u32; 9] = [
     0x0082_3800, 0x0082_3808, 0x0082_380C, 0x0082_3810, 0x0082_3814, 0x0082_3824,
     0x0082_3828, 0x0082_382C, 0x0082_3B00,
+];
+/// Ampere/Ada FEAT tail (ga102 dev_fuse.h:7618-7650): the GFX speed select,
+/// its readout, MEMQUAL and the two separate PLM gates (0x823b04/0x823b18).
+/// Printed by default so the full 0x823800..0x823838 block plus gates is
+/// covered without needing --fuse-window.
+const AMPADA_FEAT_TAIL: [(&str, u32); 5] = [
+    ("GFX_SPEED_SELECT", 0x0082_3830),
+    ("READOUT_3", 0x0082_3834),
+    ("MEMQUAL", 0x0082_3838),
+    ("GFX_SPEED_PLM", 0x0082_3B04),
+    ("MEMQUAL_PLM", 0x0082_3B18),
 ];
 /// PCIe link block, BAR0 mirrors of XVE config space (field round 3 union:
 /// cmp50hx patch04 + cmpunlocker 0007 + gpu-unlock-bar1 + AD102 L2 research).
@@ -7264,9 +7287,11 @@ fn decode_readout1(v: u32) -> String {
         .join(" ")
 }
 
-/// Decode Ampere/Ada `NV_FUSE_FEATURE_READOUT` (0x00823814) Quadro graphics
-/// fields (ga102_dev_fuse.h: bits 1:0 SMOOTHLINE, 3:2 POLYMODE, 5:4
-/// TWOSIDED_LIGHT, 8 TFQ, 9 SM_TTU; 0 = QUADRO, 1..3 = CONSUMER1..3).
+/// Decode Ampere/Ada `NV_FUSE_FEATURE_READOUT` (0x00823814) and Turing
+/// `FECS_FEATURE_READOUT` (0x00409660) Quadro graphics fields (same layout:
+/// bits 1:0 SMOOTHLINE, 3:2 POLYMODE, 5:4 TWOSIDED_LIGHT, 8 TFQ, 9 SM_TTU;
+/// 0 = QUADRO, 1..3 = CONSUMER1..3). Turing bits 6/7 are outside the Quadro
+/// field mask and ignored here.
 fn decode_quadro_readout0(v: u32) -> String {
     let tier = |f: u32| match f & 3 {
         0 => "QUADRO",
@@ -7280,6 +7305,76 @@ fn decode_quadro_readout0(v: u32) -> String {
     let tfq = if (v >> 8) & 1 != 0 { "ON" } else { "off" };
     let ttu = if (v >> 9) & 1 != 0 { "ON" } else { "off" };
     format!("smooth={smooth} poly={poly} twosided={twosided} tfq={tfq} ttu={ttu}")
+}
+
+/// Decode the raw Quadro override request register (`NV_FUSE_FEATURE_OVERRIDE_
+/// QUADRO` 0x00823808, Turing 0x00409654) - NOT the effective state. Each
+/// field is paired with its own override bit: SMOOTHLINE bit3, POLYMODE bit7,
+/// TWOSIDED_LIGHT bit11, TFQ bit23, SM_TTU bit25. A field value is ignored
+/// unless its override bit is ON; the resolved state is in READOUT_0 (0x823814
+/// / 0x409660). Prints `request:` so it cannot be mistaken for READOUT_0.
+fn decode_quadro_override(v: u32) -> String {
+    let tier = |f: u32| match f & 3 {
+        0 => "QUADRO",
+        1 => "C1",
+        2 => "C2",
+        _ => "C3",
+    };
+    let ovr = |bit: u32| if (v >> bit) & 1 != 0 { "ON" } else { "off" };
+    let smooth = tier(v);
+    let poly = tier(v >> 4);
+    let twosided = tier(v >> 8);
+    let tfq = if (v >> 20) & 1 != 0 { "ON" } else { "off" };
+    let ttu = if (v >> 24) & 1 != 0 { "ON" } else { "off" };
+    format!(
+        "request: smooth={smooth}(ovr={}) poly={poly}(ovr={}) twosided={twosided}(ovr={}) tfq={tfq}(ovr={}) ttu={ttu}(ovr={})",
+        ovr(3),
+        ovr(7),
+        ovr(11),
+        ovr(23),
+        ovr(25)
+    )
+}
+
+/// `NV_FUSE_FEATURE_OVERRIDE_GFX_SPEED_SELECT` / `FEATURE_READOUT_3` raster
+/// field (ga102 dev_fuse.h:7620-7633): 0 = SLOW_DOWN, 1/2/3 = reduced speed.
+fn decode_gfx_speed_raster(v: u32) -> &'static str {
+    match v & 3 {
+        0 => "SLOW_DOWN",
+        1 => "REDUCED_SPEED_32",
+        2 => "REDUCED_SPEED_64",
+        _ => "REDUCED_SPEED_128",
+    }
+}
+
+/// Ampere/Ada `NV_FUSE_FEATURE_OVERRIDE_GFX_SPEED_SELECT` (0x823830):
+/// RASTER[1:0] + RASTER_OVERRIDE bit2.
+fn decode_gfx_speed_select(v: u32) -> String {
+    format!(
+        "raster={} override={}",
+        decode_gfx_speed_raster(v),
+        if (v >> 2) & 1 != 0 { "TRUE" } else { "FALSE" }
+    )
+}
+
+/// Ampere/Ada `NV_FUSE_FEATURE_READOUT_3` (0x823834): effective GFX raster
+/// field [1:0] + MEMQUAL_GLOBAL_POISON bit2.
+fn decode_feat_readout3(v: u32) -> String {
+    format!(
+        "gfx_raster={} memqual_poison={}",
+        decode_gfx_speed_raster(v),
+        if (v >> 2) & 1 != 0 { "EN" } else { "DIS" }
+    )
+}
+
+/// Ampere/Ada `NV_FUSE_FEATURE_OVERRIDE_MEMQUAL` (0x823838):
+/// GLOBAL_POISON bit0 + override bit1.
+fn decode_memqual(v: u32) -> String {
+    format!(
+        "global_poison={} override={}",
+        if v & 1 != 0 { "EN" } else { "DIS" },
+        if (v >> 1) & 1 != 0 { "TRUE" } else { "FALSE" }
+    )
 }
 
 /// Die-aware read-only GPC/TPC scan shared by the default `tpc` section
@@ -10454,6 +10549,21 @@ fn dump_debug(rd: &dyn Fn(u32) -> u32, fam: &str) {
                 }
                 "SS0" => format!(" [{}]", decode_ss(v, 8)),
                 "SS1" => format!(" [{}]", decode_ss(v, 1)),
+                "QUADRO" => match badf_bucket(v) {
+                    Some(b) => format!(" [{}]", red(b)),
+                    None => format!(" [{}]", decode_quadro_override(v)),
+                },
+                "READOUT_0" => match badf_bucket(v) {
+                    Some(b) => format!(" [{}]", red(b)),
+                    None => {
+                        let state = if (v & 0x0000_033f) == 0x0000_0300 {
+                            format!(" ({})", green("QUADRO"))
+                        } else {
+                            String::new()
+                        };
+                        format!(" [{}]{state}", decode_quadro_readout0(v))
+                    }
+                },
                 "READOUT" | "READOUT_1" => match badf_bucket(v) {
                     Some(b) => format!(" [{}]", red(b)),
                     None if v == 0 => format!(" [{}]", green("full speed")),
@@ -10462,10 +10572,29 @@ fn dump_debug(rd: &dyn Fn(u32) -> u32, fam: &str) {
                     }
                     None => String::new(),
                 },
-                _ => String::new(),
+                _ => match badf_bucket(v) {
+                    Some(b) => format!(" [{}]", red(b)),
+                    None => String::new(),
+                },
             };
             println!("  {label:<20} {name:<9} {}= {}{note}", off_h(*off), hx32(v));
         }
+    }
+    println!("--- ampere/ada FEAT tail (0x823830..0x823838 + PLM gates) ---");
+    for (name, off) in AMPADA_FEAT_TAIL {
+        let v = rd(off);
+        let note = if let Some(b) = badf_bucket(v) {
+            format!(" [{}]", red(b))
+        } else {
+            match name {
+                "GFX_SPEED_SELECT" => format!(" [{}]", decode_gfx_speed_select(v)),
+                "READOUT_3" => format!(" [{}]", decode_feat_readout3(v)),
+                "MEMQUAL" => format!(" [{}]", decode_memqual(v)),
+                n if n.ends_with("_PLM") => paint_plm(v),
+                _ => String::new(),
+            }
+        };
+        println!("  {name:<20} {}= {}{note}", off_h(off), hx32(v));
     }
     if blackwell {
         println!("--- blackwell fuse/aux block (read-only; selectors are fuse mirrors) ---");
@@ -10597,8 +10726,27 @@ fn dump_debug(rd: &dyn Fn(u32) -> u32, fam: &str) {
                 String::new()
             };
             println!(
-                "  QUADRO 0x00823808={}  READOUT_0 0x00823814={} [{}]{state}",
+                "  QUADRO 0x00823808={} [{}]  READOUT_0 0x00823814={} [{}]{state}",
                 hx32(q_ovr),
+                decode_quadro_override(q_ovr),
+                hx32(q_ro0),
+                decode_quadro_readout0(q_ro0),
+            );
+        }
+    }
+    if fam == "turing" {
+        let q_ovr = rd(0x0040_9654);
+        let q_ro0 = rd(0x0040_9660);
+        if badf_bucket(q_ro0).is_none() {
+            let state = if (q_ro0 & 0x0000_033f) == 0x0000_0300 {
+                format!(" ({})", green("QUADRO"))
+            } else {
+                String::new()
+            };
+            println!(
+                "  QUADRO 0x00409654={} [{}]  READOUT_0 0x00409660={} [{}]{state}",
+                hx32(q_ovr),
+                decode_quadro_override(q_ovr),
                 hx32(q_ro0),
                 decode_quadro_readout0(q_ro0),
             );
@@ -17901,6 +18049,22 @@ mod tests {
     }
 
     #[test]
+    fn default_feat_scan_covers_ampada_tail_and_turing_rows() {
+        for off in [0x0082_3830, 0x0082_3834, 0x0082_3838, 0x0082_3B04, 0x0082_3B18] {
+            assert!(
+                AMPADA_FEAT_TAIL.iter().any(|&(_, o)| o == off),
+                "default display misses Ampere/Ada FEAT address {off:#010x}"
+            );
+        }
+        for off in [0x0040_9658, 0x0040_965C, 0x0040_9670, 0x0040_9684, 0x0040_9688] {
+            assert!(
+                FEAT_TURING.iter().any(|&(_, o)| o == off),
+                "default display misses Turing FEAT address {off:#010x}"
+            );
+        }
+    }
+
+    #[test]
     fn trim_decode_matches_ad103_capture() {
         // #237 comment values (AD103 passive capture 0x8213a0..b8): every
         // word unpacks to a small signed trim, not arbitrary large ints.
@@ -20768,6 +20932,40 @@ mod tests {
             decode_quadro_readout0(0x0001_0300),
             "smooth=QUADRO poly=QUADRO twosided=QUADRO tfq=ON ttu=ON"
         );
+        // Turing stock 0x2f3 -> unlock 0x3c0 (bits 6/7 preserved, ignored).
+        assert_eq!(
+            decode_quadro_readout0(0x0000_02f3),
+            "smooth=C3 poly=QUADRO twosided=C3 tfq=off ttu=ON"
+        );
+        assert_eq!(
+            decode_quadro_readout0(0x0000_03c0),
+            "smooth=QUADRO poly=QUADRO twosided=QUADRO tfq=ON ttu=ON"
+        );
+    }
+
+    #[test]
+    fn quadro_override_decode_request_bits() {
+        // Turing stock 0x409654 = 0x00100080: poly override ON (value QUADRO),
+        // tfq value ON but override OFF, other overrides OFF.
+        assert_eq!(
+            decode_quadro_override(0x0010_0080),
+            "request: smooth=QUADRO(ovr=off) poly=QUADRO(ovr=ON) twosided=QUADRO(ovr=off) tfq=ON(ovr=off) ttu=off(ovr=off)"
+        );
+        // Target 0x03900888: all five fields QUADRO/ON with overrides ON.
+        assert_eq!(
+            decode_quadro_override(0x0390_0888),
+            "request: smooth=QUADRO(ovr=ON) poly=QUADRO(ovr=ON) twosided=QUADRO(ovr=ON) tfq=ON(ovr=ON) ttu=ON(ovr=ON)"
+        );
+    }
+
+    #[test]
+    fn gfx_speed_and_memqual_decoders_match_ga102_fields() {
+        assert_eq!(decode_gfx_speed_select(0x0000_0003), "raster=REDUCED_SPEED_128 override=FALSE");
+        assert_eq!(decode_gfx_speed_select(0x0000_0004), "raster=SLOW_DOWN override=TRUE");
+        assert_eq!(decode_feat_readout3(0x0000_0000), "gfx_raster=SLOW_DOWN memqual_poison=DIS");
+        assert_eq!(decode_feat_readout3(0x0000_0004), "gfx_raster=SLOW_DOWN memqual_poison=EN");
+        assert_eq!(decode_memqual(0x0000_0000), "global_poison=DIS override=FALSE");
+        assert_eq!(decode_memqual(0x0000_0003), "global_poison=EN override=TRUE");
     }
 
 }

@@ -272,7 +272,7 @@ BF16 90.65 vs 91.30），说明效果在硅片/选择器层，不是 Windows 侧
 7. 恢复路径 = Boot Override → Windows Boot Manager；U 盘和备份保留。
 8. 用同一基准脚本对比锁定/解锁：FP16/BF16/TF32 上升、严格 FP32 持平。
 
-完整教程见 [`docs/staged-tx-workflow.md`](../../staged-tx-workflow.md) / [English](../../staged-tx-workflow.en.md)。
+完整教程见 [`docs/staged-tx-workflow.zh.md`](../../staged-tx-workflow.zh.md) / [English](../../staged-tx-workflow.md)。
 
 ### 追补边界
 

@@ -1,6 +1,6 @@
 # v2.3.0-rc2 — pre-release: root-bridge `_CRS` evaluator supports AML Increment/Decrement (B550I high-MMIO window fix)
 
-**This is an incremental pre-release on top of v2.3.0-rc1**; GitHub marks it Pre-release, and **the latest stable release remains v2.2.1**. The feature set is unchanged from rc1 (full notes: [`RELEASE-NOTES-2.3.0-rc1.en.md`](RELEASE-NOTES-2.3.0-rc1.md)); rc2 only fixes the loader's root-bridge `_CRS` AML evaluator, addressing issue #315 where `_CRS` evaluation failed on B550I, Stage B saw only the 288 MiB EFI window, and therefore refused 32 GiB.
+**This is an incremental pre-release on top of v2.3.0-rc1**; GitHub marks it Pre-release, and **the latest stable release remains v2.2.1**. The feature set is unchanged from rc1 (full notes: [`RELEASE-NOTES-2.3.0-rc1.md`](RELEASE-NOTES-2.3.0-rc1.md)); rc2 only fixes the loader's root-bridge `_CRS` AML evaluator, addressing issue #315 where `_CRS` evaluation failed on B550I, Stage B saw only the 288 MiB EFI window, and therefore refused 32 GiB.
 
 ## 1. Fix
 

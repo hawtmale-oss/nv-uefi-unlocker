@@ -32,6 +32,6 @@ We are now working on automatic internal startup without requiring the USB stick
 
 Hopefully, this package saves other users considerable time and helps with future official releases.
 
-Thank you again for your excellent work on v2.2.1.[](url)
+Thank you again for your excellent work on v2.2.1.
 
 [GitHub-Release-GA107-v2.2.1-SecureBoot.zip](https://github.com/user-attachments/files/36009396/GitHub-Release-GA107-v2.2.1-SecureBoot.zip)

@@ -1,10 +1,10 @@
 # 社区复现截图 / Community screenshots
 
-[中文介绍](../README.md#社区成功反馈与复现) · [English overview](../README.en.md#community-success-reports-and-reproductions) · [兼容性矩阵](compatibility.md)
+[中文介绍](../README.zh.md#社区成功反馈与复现) · [English overview](../README.md#community-success-reports-and-reproductions) · [兼容性矩阵](compatibility.zh.md)
 
 这里收录 15 位观众的 22 张图片，来自[项目视频 BV1d6xN66ECM 的公开评论区](https://www.bilibili.com/video/BV1d6xN66ECM/)。资料采集于 **2026-11-02 18:51:09–19:07:33（北京时间）**。
 
-这是观众反馈的存档，未独立实机复测。终端读回、前后基准、只有解锁后数值和 AI 汇总报告分别注明；AI 汇总图本身不能替代原始日志。相同型号的不同平台、VBIOS、功耗和驱动条件不可直接合并。记录中的版本与部署方式仅描述当时实验，当前操作请看 [README](../README.md#开始使用)。
+这是观众反馈的存档，未独立实机复测。终端读回、前后基准、只有解锁后数值和 AI 汇总报告分别注明；AI 汇总图本身不能替代原始日志。相同型号的不同平台、VBIOS、功耗和驱动条件不可直接合并。记录中的版本与部署方式仅描述当时实验，当前操作请看 [README](../README.zh.md#开始使用)。
 
 21 张图片保持导出原始字节；S48 仅增加 EXIF 显示方向，让照片正向阅读，JPEG 图像数据未重编码。索引同时保留该图的原始 SHA-256 与发布文件 SHA-256；点击图片可查看完整尺寸。每张图都保留评论者署名、原评论、原图链接与 SHA-256（见[来源索引](evidence/bilibili-2026-11-02/sources.json)）。索引还包含 README 硬件表中其余文字报告及必要上下文的链接，不包含完整评论导出或账号资料。
 

@@ -1,6 +1,6 @@
 # v2.3.0-rc2 —— 预发布：根桥 `_CRS` 求值器支持 AML Increment/Decrement（B550I 高 MMIO 窗修复）
 
-**本版是 v2.3.0-rc1 的增量预发布版（pre-release）**，GitHub 侧标记为 Pre-release，**最新稳定版仍是 v2.2.1**。功能集合与 rc1 相同（完整说明见 [`RELEASE-NOTES-2.3.0-rc1.md`](RELEASE-NOTES-2.3.0-rc1.md)）；本版只修 loader 的根桥 `_CRS` AML 求值器，解决 issue #315 中 B550I 上 `_CRS` 求值失败、Stage B 只看到 EFI 288 MiB 窗口因而拒绝 32 GiB 的问题。
+**本版是 v2.3.0-rc1 的增量预发布版（pre-release）**，GitHub 侧标记为 Pre-release，**最新稳定版仍是 v2.2.1**。功能集合与 rc1 相同（完整说明见 [`RELEASE-NOTES-2.3.0-rc1.zh.md`](RELEASE-NOTES-2.3.0-rc1.zh.md)）；本版只修 loader 的根桥 `_CRS` AML 求值器，解决 issue #315 中 B550I 上 `_CRS` 求值失败、Stage B 只看到 EFI 288 MiB 窗口因而拒绝 32 GiB 的问题。
 
 ## 一、修复内容
 
@@ -49,7 +49,7 @@ rc2 只改 loader；**rc1 的工具资产保持不变**（`ssdiag-x86_64-windows
 
 # v2.3.0-rc2 — pre-release: root-bridge `_CRS` evaluator supports AML Increment/Decrement (B550I high-MMIO window fix)
 
-**This is an incremental pre-release on top of v2.3.0-rc1**; GitHub marks it Pre-release, and **the latest stable release remains v2.2.1**. The feature set is unchanged from rc1 (full notes: [`RELEASE-NOTES-2.3.0-rc1.en.md`](RELEASE-NOTES-2.3.0-rc1.en.md)); rc2 only fixes the loader's root-bridge `_CRS` AML evaluator, addressing issue #315 where `_CRS` evaluation failed on B550I, Stage B saw only the 288 MiB EFI window, and therefore refused 32 GiB.
+**This is an incremental pre-release on top of v2.3.0-rc1**; GitHub marks it Pre-release, and **the latest stable release remains v2.2.1**. The feature set is unchanged from rc1 (full notes: [`RELEASE-NOTES-2.3.0-rc1.md`](RELEASE-NOTES-2.3.0-rc1.md)); rc2 only fixes the loader's root-bridge `_CRS` AML evaluator, addressing issue #315 where `_CRS` evaluation failed on B550I, Stage B saw only the 288 MiB EFI window, and therefore refused 32 GiB.
 
 ## 1. Fix
 

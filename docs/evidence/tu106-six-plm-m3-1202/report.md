@@ -169,7 +169,7 @@ pivot 文法 + 完整 `0xD27` 清理 + `0x81ee` INV_INS 收尾）。owner 报告
 |---|---|---|---|---|
 | B | 10 写 no-close（`2036fd08`，fnv1a32 `0xd825ffc4`） | small | GSP | **已跑（2026-12-02）：绿 → H1 排除** |
 | B' | pivot-6w-nofill（sha256 `bb4fa334…`，fnv1a32 `0xf7cd0778`） | small | GSP | **已跑（2026-12-02）：绿 → 写集/pivot 终端被接受；H2 保留为首要嫌疑，但文法变量未切** |
-| **B''-stackpivot（已跑 2026-12-03）** | six-stackpivot（sha256 `d662cc05…`，fnv1a32 `0x9138a29d`）：**FF38 六写派发逐字节不变**（写段/body/帧阵 1–4 与 M3 载荷相同），只把 frame-5 尾链改为 `0x5FF`→`0x64EC` 二次栈（DMEM 0xC100）交付第六写，随后完整 pivot 终端（`0xD27` 四笔 PRI 清理 + `0x1CDD` 发布 + `0x7C43..0x7D34` 阶梯）；与 M3 载荷共 68 字节差异，全部在 `0xF9B8..0xF9E9` 与 `0xBB04..0xBBBC` | small | GSP | **绿（2026-12-03，[report](tu106-six-stackpivot-1203/report.md)）⇒ H2 定谳：六写 stocktail 的终端（缺 `0xD27` PRI 释放）是唯一根因，FF38 派发可保留** |
+| **B''-stackpivot（已跑 2026-12-03）** | six-stackpivot（sha256 `d662cc05…`，fnv1a32 `0x9138a29d`）：**FF38 六写派发逐字节不变**（写段/body/帧阵 1–4 与 M3 载荷相同），只把 frame-5 尾链改为 `0x5FF`→`0x64EC` 二次栈（DMEM 0xC100）交付第六写，随后完整 pivot 终端（`0xD27` 四笔 PRI 清理 + `0x1CDD` 发布 + `0x7C43..0x7D34` 阶梯）；与 M3 载荷共 68 字节差异，全部在 `0xF9B8..0xF9E9` 与 `0xBB04..0xBBBC` | small | GSP | **绿（2026-12-03，[report](../tu106-six-stackpivot-1203/report.md)）⇒ H2 定谳：六写 stocktail 的终端（缺 `0xD27` PRI 释放）是唯一根因，FF38 派发可保留** |
 | C（正控，可选） | 2 写（`b0ec9029` 金标）+ host SS | big | GSP | 预期绿（复现 issue278 形）；红 ⇒ 台架/驱动版本已变 |
 | A（范围界定） | 六写 stocktail（M3 载荷 `3d64f892…`） | small | legacy（`EnableGpuFirmware=0`） | 绿 ⇒ 六写只坏 GSP 的 SEC2 路径；红 ⇒ 载荷在 legacy 也坏 |
 

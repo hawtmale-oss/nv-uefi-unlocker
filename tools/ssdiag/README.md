@@ -2,7 +2,7 @@
 
 Reads the NVIDIA registers touched by the EFI unlock stage from Windows. It can restore SS overrides without rebooting on Ampere/Ada when the FEAT PLM gate remains open.
 
-For read-back verdicts, Turing behavior, Linux checks and handoff diagnosis, use the [FAQ](../../docs/faq.en.md#ssdiag). This page covers the tool's register surface, driver lifecycle and build.
+For read-back verdicts, Turing behavior, Linux checks and handoff diagnosis, use the [FAQ](../../docs/faq.md#ssdiag). This page covers the tool's register surface, driver lifecycle and build.
 
 ## What it dumps
 

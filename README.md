@@ -1,8 +1,8 @@
-# nv-uefi-unlocker (English-First Fork + Quadro `0x823808` Unlock) · [FAQ](docs/faq.md)
+# nv-uefi-unlocker (English-First Fork + Quadro `0x823808` / `0x409654` Unlock) · [FAQ](docs/faq.md)
 
-[English](README.md) | [中文](README.zh.md) · Upstream: [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) · Research & Benchmarks: [`hawtmale-oss/ga102-3080ti-research`](https://github.com/hawtmale-oss/ga102-3080ti-research)
+[English](README.md) | [中文](README.zh.md) · Upstream: [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) (synced through `76ce3d19`) · Research & Benchmarks: [`hawtmale-oss/ga102-3080ti-research`](https://github.com/hawtmale-oss/ga102-3080ti-research)
 
-[![PR #372](https://img.shields.io/badge/Upstream%20PR-%23372%20Quadro%200x823808-7c3aed)](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/372)
+[![PR #372 Merged](https://img.shields.io/badge/Upstream%20PR%20%23372-Merged%20%2B%20Turing%200x409654-7c3aed)](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/372)
 [![Issue #373](https://img.shields.io/badge/Hardware%20Report-%23373%20RTX%203080%20Ti%20FE-0e7490)](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/373)
 [![VIX #51](https://img.shields.io/badge/VIX%20500W%20Report-%2351%20Ampere%20GA102-d97706)](https://github.com/Panchovix/nvidia-vbios-vix-editor/issues/51)
 [![GeForce](https://img.shields.io/badge/GeForce-GTX%2016%20%7C%20RTX%2020%2F30%2F40-green)](docs/compatibility.md)
@@ -21,7 +21,7 @@ Tested live on **NVIDIA GeForce RTX 3080 Ti Founders Edition** (`GA102`, `94.02.
 | **Zero-Flash `500 W` VIX Power Unlock** | `nvidia-vbios-vix-editor` `ampere-relocated-v1` (`power_max_w=500`, `connector_1/2/sum` raised, OCP/slot stock) | `350 W` def / `400 W` max (`~1,950 MHz` gaming) | **`497.5 W` peak** cuBLAS (`350→400→450→500 W` staircase, `0 ms` HW slowdown); **GTA 6:** sustained **`2,115–2,160 MHz`** (`2,235 MHz` peak), `456.5 W`, `8-pin #2 = 208.0 W`, `HV0 = 393.3 W` | [VIX #51](https://github.com/Panchovix/nvidia-vbios-vix-editor/issues/51) |
 
 ```ini
-# Enable both 2x Tensor + Quadro hardware graphics in \tx.ini (Ampere/Ada):
+# Enable both 2x Tensor + Quadro hardware graphics in \tx.ini (Ampere/Ada 0x823808 + Turing 0x409654):
 quadro = true
 ```
 
@@ -37,13 +37,13 @@ quadro = true
 
 ## A UEFI pre-driver NVIDIA GPU unlocker for the GTX 16 + RTX 20 + RTX 30 + RTX 40 series
 
-Unlock your NVIDIA GPU’s Tensor compute performance (and opt-in Ampere/Ada Quadro OpenGL hardware graphics). Boot from a USB stick, unlock, and continue into Windows, Linux, or any other operating system. No VBIOS flashing is needed; powering off clears the unlock.
+Unlock your NVIDIA GPU’s Tensor compute performance (and opt-in Ampere/Ada `0x823808` + Turing `0x409654` Quadro OpenGL hardware graphics). Boot from a USB stick, unlock, and continue into Windows, Linux, or any other operating system. No VBIOS flashing is needed; powering off clears the unlock.
 
 **Read first → [the FAQ](docs/faq.md)** (USB file layout / relock and sleep / Thunderbolt and eGPU / Secure Boot / safety - most operational questions already have answers there; for the background concepts see [what are UEFI / DXE / chain loading](docs/faq.md#uefi-primer))
 
 [Official videos: tool overview ↗](https://www.youtube.com/watch?v=y11Pluqoqhg) · [full unedited walkthrough ↗](https://www.youtube.com/watch?v=hrw1KBTM1EQ) · [Project trailer ↗](https://www.bilibili.com/video/BV1d6xN66ECM/) (Simplified Chinese)
 
-**Measured up to ~2.6× FP16 / BF16 / TF32 tensor throughput · up to 30.5× Quadro OpenGL CAD graphics (`0x823808`) · FP8 up to ~1.9× · +14–75% image / video generation · up to +94% DirectML inference kernels · LLM inference prefill up to +19% (decode +5%) · no VBIOS flashing, cleared by power-off** (per-board data in the [compatibility matrix](docs/compatibility.md))
+**Measured up to ~2.6× FP16 / BF16 / TF32 tensor throughput · up to 30.5× (Ampere `0x823808`) / 36× (Turing `0x409654`, [TU106 evidence](docs/evidence/tu106-1f07/quadro-409654-20261229/README.md)) Quadro OpenGL CAD graphics · FP8 up to ~1.9× · +14–75% image / video generation · up to +94% DirectML inference kernels · LLM inference prefill up to +19% (decode +5%) · no VBIOS flashing, cleared by power-off** (per-board data in the [compatibility matrix](docs/compatibility.md))
 
 ## Compatibility at a glance
 

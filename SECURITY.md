@@ -64,5 +64,5 @@ If you find that any of these rules can be bypassed (e.g. asset hash verificatio
 ## Related Documents
 
 - [LICENSE](LICENSE) (GPL-2.0-only) and the copyright boundary statement in the [README](README.md)
-- [docs/faq.en.md](docs/faq.md) (recovery manual and safety notes)
+- [docs/faq.md](docs/faq.md) (recovery manual and safety notes)
 - [AGENTS.md](AGENTS.md) (development gating and experiment discipline) / [AGENTS.deploy.md](AGENTS.deploy.md) (deployment workflow)

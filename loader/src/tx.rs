@@ -42,6 +42,12 @@ pub mod regs {
     pub const FEAT_SS1: u32 = 0x0082_3820;
     /// Effective-speed readout (nine 3-bit fields; all 0 = full rate).
     pub const FEAT_READOUT_1: u32 = 0x0082_3818;
+    /// Ada default payload gates: XVE PLM (ReBAR/XVE page write access) and
+    /// RECONFIG PLM (OVR race). Both stay open across the post-unlock SBR.
+    #[cfg(feature = "tx")]
+    pub const XVE_PLM: u32 = 0x0008_8ff4;
+    #[cfg(feature = "tx")]
+    pub const RECONFIG_PLM: u32 = 0x0082_00d8;
     /// Master disable fuse for the `0x8238xx` AON feature-override island.
     #[cfg(feature = "tx")]
     pub const OPT_FEATURE_FUSES_OVR_DIS: u32 = 0x0082_03f0;
@@ -119,6 +125,14 @@ pub enum TxError {
     /// shadow safety verification; PLM gates stay open; canonical failure
     /// unwind follows - no same-session retry).
     EWdataProbe,
+    /// TU11x (GTX 16 / CMP 30HX) volatile fuse-shadow Gen3 host stage failed.
+    /// The host stage keeps the four PLM gates OPEN on both success and error
+    /// (project keep-open shape) and restores EN_SW_OVERRIDE best-effort;
+    /// canonical failure unwind follows (no same-session retry).
+    ETu11xFuse,
+    /// TU11x post-FLR read-back failed (fuse shadows/gates/Gen3 capability or
+    /// policy re-apply); canonical failure unwind follows - no retry.
+    ETu11xPostFlr,
 }
 
 /// Handoff hygiene: clear endpoint bus-master enable while preserving
@@ -528,10 +542,11 @@ pub fn falcon_authority_probe(gpu: &TxGpu, base: u32, name: &str) -> u32 {
 /// entries.
 
 /// Turing transaction families (issue #151 route split): "tu10x" =
-/// TU102/104/106, "tu11x" = TU116/117. Same FEAT block (0x4096xx —
-/// verified on TU102/TU106, same-family block assumed for TU116/117),
-/// same sequencing and no-FLR semantics; only the booter archive, patch
-/// signature and payload park word are die-specific.
+/// TU102/104/106, "tu11x" = TU116/117. Same booter archive family shape,
+/// but the unlock paths differ: tu10x is the FEAT/AON selector flow (no FLR
+/// semantics), while standard tu11x uses the four-gate payload + volatile
+/// fuse-shadow Gen3 host stage + clean post-Gen3 FLR (30-series-isomorphic
+/// acceptance). Geometry, patch signature and payload are die-specific.
 pub(crate) fn family_is_turing(family: &str) -> bool {
     family == "tu10x" || family == "tu11x"
 }
@@ -1064,6 +1079,279 @@ pub fn validate_asset_sizes(assets: &TxAssets) -> Result<(), TxError> {
     Ok(())
 }
 
+/// Deferred ReBAR arm for 40-series (AD10x): the default Ada payload opens
+/// XVE_PLM only inside the V67 transaction, so the XVE pair cannot be written
+/// before unlock. `tx_one_card` passes the resolved pair here; the
+/// transaction runs this stage after its post-unlock FLR while the claim
+/// (GOP disconnected) is still held, then the normal tail rebuilds the
+/// console and probes post-GOP state before handoff.
+#[cfg(feature = "tx")]
+#[derive(Clone, Copy)]
+pub struct PostUnlockRebar<'a> {
+    pub g: &'a crate::pci::FoundGpu,
+    pub select: u32,
+    pub advertise: u32,
+    pub route: txini::RebarRoute,
+}
+
+/// 40-series post-unlock ReBAR stage: SBR (XVE page reset-gate) -> unlock
+/// survival readback (AON FEAT/SS/Quadro + XVE_PLM/RECONFIG_PLM gates) ->
+/// Stage B placement -> XVE pair -> unlock recheck. Runs inside the TX
+/// claim after FLR, before canary_arm and native-GOP reconnect. Any SBR
+/// failure halts; an unlock-loss readback skips all ReBAR writes and returns
+/// false so the canonical failure unwind runs (zero ReBAR writes). Stage B
+/// refusal/rollback is the same saved-config transaction used by the pre-TX
+/// arm.
+#[cfg(feature = "tx")]
+fn run_ada_post_unlock_rebar(
+    gpu: &TxGpu,
+    post: PostUnlockRebar<'_>,
+    claim: &crate::tx_detach::Claim,
+    quadro_applied: bool,
+    payload_mode: bool,
+    tx_relock: bool,
+) -> bool {
+    if !payload_mode {
+        info!(
+            "POST-REBAR: skipped - chain-replay mode has no default unlock payload to open \
+             XVE_PLM/RECONFIG_PLM on 40-series; zero ReBAR writes"
+        );
+        return true;
+    }
+    if tx_relock {
+        info!(
+            "POST-REBAR: skipped - \\tx-relock.txt closed FEAT_PLM; ReBAR pair skipped so the \
+             relock shape stays unpolluted; zero ReBAR writes"
+        );
+        return true;
+    }
+    info!(
+        "POST-REBAR: 40-series unlock-first ReBAR stage (default payload opened \
+         FEAT_PLM/XVE_PLM/RECONFIG_PLM and the post-unlock FLR completed; claim/GOP still held \
+         off): SBR -> unlock survival readback -> Stage B placement + XVE pair (select={}, \
+         advertise={}, route {:?})",
+        post.select, post.advertise, post.route
+    );
+    use crate::tx_booter as tb;
+    match crate::revive::sbr_gpu_after_unlock(gpu, &claim.baseline) {
+        crate::revive::SbrOutcome::Verified => info!(
+            "POST-REBAR: SBR complete, device verified alive, config restored from claim baseline"
+        ),
+        crate::revive::SbrOutcome::Skipped => info!(
+            "POST-REBAR: SBR skipped (no parent bridge/topology) - continuing inside the \
+             post-FLR reset state"
+        ),
+        crate::revive::SbrOutcome::Failed => {
+            info!(
+                "POST-REBAR: SBR left the device unverifiable - halting without chain-load \
+                 (power off completely, remove the stick, boot normally)"
+            );
+            crate::logging::finish();
+            loop {
+                boot::stall(Duration::from_millis(500));
+            }
+        }
+    }
+    let rd = |off: u32| gpu.pci.bar_read_u32(gpu.bar, off as u64);
+    let feat_plm = rd(regs::FEAT_PLM);
+    let ss0 = rd(regs::FEAT_SS0);
+    let ss1 = rd(regs::FEAT_SS1);
+    let readout1 = rd(regs::FEAT_READOUT_1);
+    let feat_quadro = rd(regs::FEAT_QUADRO);
+    let readout0 = rd(regs::FEAT_READOUT_0);
+    let xve_plm = rd(regs::XVE_PLM);
+    let reconf_plm = rd(regs::RECONFIG_PLM);
+    info!(
+        "POST-REBAR: unlock survival after SBR: FEAT_PLM={feat_plm:#010x} \
+         SS0={ss0:#010x} SS1={ss1:#010x} FEAT_QUADRO={feat_quadro:#010x} \
+         FEAT_READOUT_0={readout0:#010x} FEAT_READOUT_1={readout1:#010x} \
+         XVE_PLM(0x88ff4)={xve_plm:#010x} RECONFIG_PLM(0x8200d8)={reconf_plm:#010x}"
+    );
+    let quadro_ok = !quadro_applied
+        || (feat_quadro == tb::QUADRO_UNLOCK
+            && (readout0 & tb::QUADRO_READOUT_MASK) == tb::QUADRO_READOUT_UNLOCK);
+    let aon_ok = feat_plm == 0xffff_ffff
+        && ss0 == tb::SS0_UNLOCK
+        && ss1 == tb::SS1_UNLOCK
+        && quadro_ok;
+    let gates_ok = xve_plm == 0xffff_ffff && reconf_plm == 0xffff_ffff;
+    if !aon_ok || !gates_ok {
+        info!(
+            "POST-REBAR: CRITICAL - 40-series unlock state did not survive the post-unlock SBR \
+             (aon_ok={aon_ok} gates_ok={gates_ok}; readback above: FEAT_PLM/SS0/SS1/QUADRO/\
+             XVE_PLM/RECONFIG_PLM); skipping Stage B and XVE pair writes - zero ReBAR writes, \
+             returning an error to the canonical unwind; power off to retry, do NOT retry in \
+             this session"
+        );
+        return false;
+    }
+    info!(
+        "POST-REBAR: unlock survived SBR intact (AON FEAT/SS/Quadro + XVE_PLM/RECONFIG_PLM \
+         readback verified) - proceeding to Stage B placement and XVE pair"
+    );
+    let rebar_force = crate::config::flag(crate::config::FlagArm::RebarForce);
+    let mut pair_result: Result<(), TxError> = Ok(());
+    let mut pair_skipped = false;
+    let mut refused_before_write = false;
+    let mut rolled_back = false;
+    let mut placed_info: Option<(u64, bool)> = None;
+    if rebar_force {
+        info!(
+            "REBAR: FORCE - Stage B placement/expand bypassed (rebar_force ignores all rebar \
+             risk checks and forces the plain Stage A XVE pair write on the current BAR1 config)"
+        );
+        pair_result = run_rebar_with_route(gpu, gpu.pci, post.select, post.advertise, post.route);
+    } else if post.select != 0
+        && (crate::config::rebar_realloc().is_some()
+            || crate::config::rebar_place_at_for(post.g).is_some())
+    {
+        let realloc_mode = crate::config::rebar_realloc()
+            .unwrap_or(txini::RebarRealloc::BestEffort);
+        let arm = crate::rebar_place::run_arm(
+            gpu,
+            post.g,
+            post.select as u8,
+            post.advertise as u8,
+            realloc_mode,
+            || run_rebar_with_route(gpu, gpu.pci, post.select, post.advertise, post.route),
+        );
+        match arm.outcome {
+            crate::rebar_place::Outcome::InPlace => match arm.pair {
+                Some(Ok(())) => pair_result = Ok(()),
+                Some(Err(e)) => pair_result = Err(e),
+                None => {
+                    info!("REBAR: Stage B in-place arm did not invoke the pair - skipping (zero Stage B writes)");
+                    pair_skipped = true;
+                }
+            },
+            crate::rebar_place::Outcome::Placed { base, expanded } => {
+                info!(
+                    "REBAR: Stage B placed the aperture (base {base:#x}, expanded={expanded}) - \
+                     pair ran inside the saved placement transaction"
+                );
+                placed_info = Some((base, expanded));
+                match arm.pair {
+                    Some(Ok(())) => pair_result = Ok(()),
+                    Some(Err(e)) => pair_result = Err(e),
+                    None => {
+                        info!("REBAR: Stage B placed but returned no pair result - treating as failure");
+                        pair_skipped = true;
+                    }
+                }
+            }
+            crate::rebar_place::Outcome::Refused => {
+                refused_before_write = true;
+                pair_skipped = true;
+                info!(
+                    "REBAR: Stage B placement refused this geometry - skipping the pair (the \
+                     unplaced select would decode outside the parent window and hard-hang the \
+                     handoff, issue #335); zero rebar writes this boot"
+                );
+            }
+            crate::rebar_place::Outcome::RolledBack => {
+                rolled_back = true;
+                pair_skipped = true;
+                match arm.pair {
+                    Some(Err(e)) => {
+                        info!(
+                            "REBAR: pair failed ({e:?}) after Stage B placement - the placement \
+                             transaction was rolled back and verified; handing off on the restored \
+                             pre-dance config (no reset on this path, power-off clears any partial \
+                             pair write)"
+                        );
+                        info!(
+                            "SELECTOR RESULT: rebar pair FAILED - Stage B placement rolled back \
+                             and verified after the pair error"
+                        );
+                    }
+                    _ => {
+                        info!(
+                            "REBAR: Stage B placement failed after a write (dance/witness) - the \
+                             placement transaction was rolled back and verified; pair skipped, \
+                             handing off on the restored pre-dance config"
+                        );
+                        info!(
+                            "SELECTOR RESULT: rebar pair SKIPPED - Stage B placement rolled back \
+                             and verified (handoff on restored pre-dance config)"
+                        );
+                    }
+                }
+            }
+        }
+    } else {
+        if post.select >= 16 && !crate::ultrafast() {
+            info!(
+                "POST-REBAR: NOTE - size_idx {} ({} MiB) pair without Stage B placement armed; \
+                 ensure the current BAR1 base/window already hosts the aperture (set \
+                 rebar_realloc = best-effort to place/expand it transactionally)",
+                post.select,
+                1u64 << post.select.min(30)
+            );
+        }
+        pair_result = run_rebar_with_route(gpu, gpu.pci, post.select, post.advertise, post.route);
+    }
+    match pair_result {
+        Ok(()) => {
+            if refused_before_write {
+                info!(
+                    "SELECTOR RESULT: rebar pair SKIPPED - Stage B placement refused the \
+                     geometry (zero rebar writes this boot; handoff unchanged)"
+                );
+            } else if pair_skipped || rolled_back {
+                // Logged in the arm match above; never claim a verified pair
+                // write or zero-write on rollback.
+            } else {
+                info!(
+                    "SELECTOR RESULT: rebar pair written and readback-verified - 40-series \
+                     post-unlock order (SBR + Stage B placement + XVE pair after the TX FLR)"
+                );
+            }
+        }
+        Err(e) => {
+            if placed_info.is_some() {
+                info!(
+                    "REBAR: pair failed ({e:?}) after Stage B placement - the placement \
+                     transaction was already rolled back and verified; handing off on the \
+                     restored pre-dance config"
+                );
+            } else {
+                info!(
+                    "REBAR: pair failed ({e:?}) - no Stage B config write to roll back; handing \
+                     off with only the pair's own restore path (no reset on this path, power-off \
+                     clears any partial write)"
+                );
+            }
+        }
+    }
+    let (plm2, ss0_2, ss1_2, xve2, reconf2) = (
+        rd(regs::FEAT_PLM),
+        rd(regs::FEAT_SS0),
+        rd(regs::FEAT_SS1),
+        rd(regs::XVE_PLM),
+        rd(regs::RECONFIG_PLM),
+    );
+    let fb_rb = rd(0x0008_8610);
+    let cap_rb = rd(0x0008_8bbc);
+    let ctl_rb = rd(0x0008_8bc0);
+    let intact2 = plm2 == 0xffff_ffff
+        && ss0_2 == tb::SS0_UNLOCK
+        && ss1_2 == tb::SS1_UNLOCK
+        && xve2 == 0xffff_ffff
+        && reconf2 == 0xffff_ffff;
+    info!(
+        "POST-REBAR: unlock recheck after pair attempt: FEAT_PLM={plm2:#010x} \
+         SS0={ss0_2:#010x} SS1={ss1_2:#010x} XVE_PLM={xve2:#010x} \
+         RECONFIG_PLM={reconf2:#010x} XVE(0x88610={fb_rb:#010x} 0x88bbc={cap_rb:#010x} \
+         0x88bc0={ctl_rb:#010x}) {}",
+        if intact2 {
+            "intact"
+        } else {
+            "CHANGED - investigate before handoff"
+        }
+    );
+    true
+}
+
 /// Transaction, phases mirror sim::transaction and the C reference:
 /// guards -> gfw -> layout -> FWSEC ignition (WPR2) -> [booter fire ->
 /// triad -> selectors -> signature restore -> FLR + post-FLR].
@@ -1097,6 +1385,8 @@ pub fn run_transaction(
     bridge_slot: &mut Option<crate::pci::BridgeMaster>,
     prior_target_gop_seen: bool,
     prior_initial_attrs: Option<Option<u64>>,
+    tu11x_rebar: Option<(u32, u32, txini::RebarRoute)>,
+    post_unlock_rebar: Option<PostUnlockRebar<'_>>,
 ) -> Result<(), TxError> {
     info!("TX: BEGIN (phases: detach claim pre-flr scrub gfw layout fwsec booter verify selectors restore flr)");
 
@@ -1119,6 +1409,12 @@ pub fn run_transaction(
     if !crate::ultrafast() {
         info!("TX: >4GB staging gate: {high_staging} (family {})", assets.family);
     }
+    let tu11x_standard = assets.family == "tu11x" && assets.v67.is_some();
+    if tu11x_standard {
+        info!(
+            "TX-TU11X: standard unlock flow (same policy level as 20-series): four-gate golden payload -> volatile fuse-shadow Gen3 host stage (four PLM gates kept OPEN) -> stock signature restore -> clean post-Gen3 FLR (acceptance mechanism, 30-series-isomorphic) -> post-FLR read-back; NO FEAT/SS selector writes, NO gate-close writes, NO FEAT relock"
+        );
+    }
 
     // FEAT gate at handoff. DEFAULT (all families): the gate stays OPEN -
     // the SS override values are the payload and they are AON, so the open
@@ -1139,18 +1435,22 @@ pub fn run_transaction(
     } else if family_is_turing(assets.family) && !crate::ultrafast() {
         info!("TX: FEAT gate stays OPEN at handoff (default since 2026-11-08; the relock arm restores the legacy relock)");
     }
-    let tx_quadro = crate::config::flag(crate::config::FlagArm::Quadro);
-    if tx_quadro {
-        if family_is_turing(assets.family) {
-            info!(
-                "TX: quadro arm present - will write Turing FEAT_OVR_QUADRO (0x409654={:#010x}) behind FEAT_PLM (0x409650) and verify FECS_FEATURE_READOUT (0x409660)",
-                tb::QUADRO_UNLOCK
-            );
+    let tx_quadro = crate::config::quadro();
+    if !tu11x_standard {
+        if tx_quadro {
+            if family_is_turing(assets.family) {
+                info!(
+                    "TX: Quadro override enabled (default ON; opt out with quadro = false or \\tx-no-quadro.txt) - will write Turing FEAT_OVR_QUADRO (0x409654={:#010x}) behind FEAT_PLM (0x409650) and verify FECS_FEATURE_READOUT (0x409660)",
+                    tb::QUADRO_UNLOCK
+                );
+            } else {
+                info!(
+                    "TX: Quadro override enabled (default ON; opt out with quadro = false or \\tx-no-quadro.txt) - will write NV_FUSE_FEATURE_OVERRIDE_QUADRO (0x823808={:#010x}) behind FEAT_PLM and verify FEAT_READOUT_0 (0x823814)",
+                    tb::QUADRO_UNLOCK
+                );
+            }
         } else {
-            info!(
-                "TX: quadro arm present - will write NV_FUSE_FEATURE_OVERRIDE_QUADRO (0x823808={:#010x}) behind FEAT_PLM and verify FEAT_READOUT_0 (0x823814)",
-                tb::QUADRO_UNLOCK
-            );
+            info!("TX: Quadro override disabled (quadro = false or \\tx-no-quadro.txt) - no override write");
         }
     }
 
@@ -1581,7 +1881,7 @@ pub fn run_transaction(
 
     let meta_view = unsafe { core::slice::from_raw_parts(meta_dma.host, tb::WPR_META_SIZE) };
     let mut booter_ok = if family_is_turing(assets.family) {
-        tb::verify_execution_tu10x(gpu, payload_mode, meta_view).is_ok()
+        tb::verify_execution_tu10x(gpu, &assets.family, payload_mode, meta_view).is_ok()
     } else {
         tb::verify_execution(gpu, assets.family, payload_mode, meta_view).is_ok()
     };
@@ -1691,7 +1991,7 @@ pub fn run_transaction(
                                         core::slice::from_raw_parts(meta2.host, tb::WPR_META_SIZE)
                                     };
                                     booter_ok =
-                                        tb::verify_execution_tu10x(gpu, payload_mode, mv2).is_ok();
+                                        tb::verify_execution_tu10x(gpu, &assets.family, payload_mode, mv2).is_ok();
                                     if booter_ok {
                                         info!("STAGING-FALLBACK: LOW-band retry verified - staging rebound to the LOW buffers (staging=low(fallback))");
                                         // Hygiene (#146 class): the dead high-band
@@ -1782,6 +2082,47 @@ pub fn run_transaction(
     let mut quadro_applied = false;
     if payload_mode {
         if booter_ok {
+            if tu11x_standard {
+                // TU11x standard flow (GTX 16 series / CMP 30HX): downstream
+                // cmp30hx-unlocker order - restore the stock signature first,
+                // then run the volatile fuse-shadow host stage (fuse row
+                // re-sense, EN_SW_OVERRIDE, restore/clear shadows, XVE/XP
+                // Gen3 policy + TLS; all four PLM gates stay OPEN, project
+                // keep-open shape). No FEAT/SS selector writes, no FEAT
+                // sweep, no relock.
+                info!("TX-TU11X: selector/Quadro/FEAT stages skipped (standard four-gate fuse-shadow flow; FEAT block is not the carrier)");
+                if tx_quadro {
+                    info!(
+                        "TX-TU11X: default-on Quadro override skipped - FEAT gate is not opened by the standard TU11X flow (no fuse-shadow-row equivalent)"
+                    );
+                }
+                let meta = unsafe {
+                    core::slice::from_raw_parts_mut(meta_dma.host, tb::WPR_META_SIZE)
+                };
+                tb::signature_restore(meta, stock_dma.dev, assets.stock_sig.len() as u64);
+                core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                info!("TX: stock signature restored (TU11X-GEN3)");
+                if let Err(e) = crate::tu11x_fuse_host::run(gpu) {
+                    info!(
+                        "TU11X-GEN3: host fuse-shadow stage failed ({e:?}) - canonical failure unwind follows (no same-session retry)"
+                    );
+                    return Err(e);
+                }
+                info!("TU11X-GEN3: host fuse-shadow stage verified; four PLM gates left OPEN (keep-open shape)");
+                // TPC unlock / lock-back follows the 20-series standard
+                // `run_tpc_edit` stage (same parser, same volatile shadow
+                // semantics, same re-sense). The TU11x four-gate payload
+                // keeps DEBUGCTRL_PLM + FLOORSWEEP_PLM open, which is all the
+                // Turing TPC stage consumes; FEAT_PLM is not required.
+                if let Some(options) = assets.tpc_edit {
+                    info!("TU11X-GEN3: running TPC-EDIT stage (20-series standard TPC unlock/lock-back on the volatile fuse shadows)");
+                    if let Err(e) = crate::cmp_fuse_host::run_tpc_edit(gpu, options) {
+                        info!("TX: stock signature restored (TU11X-GEN3 TPC-EDIT failure unwind)");
+                        return Err(e);
+                    }
+                    info!("TU11X-GEN3: TPC-EDIT stage verified (target TPC shadows active; four PLM gates stay open)");
+                }
+            } else {
             // Isolation experiment (\tu10x-no-ss.txt): PLM open ONLY, no SS
             // writes - separates "PLM open" from "the 0x88888888/0x8 values"
             // as the Code-43 variable. Turing SS0/SS1 live at 0x409664/6c,
@@ -1819,13 +2160,14 @@ pub fn run_transaction(
                 }
                 info!("SELECTOR RESULT: SS0={:#x} SS1={:#x}", tb::SS0_UNLOCK, tb::SS1_UNLOCK);
 
-                // Opt-in Quadro hardware-graphics override behind the exact
+                // Default-on Quadro hardware-graphics override behind the exact
                 // same open FEAT gate: Ampere/Ada 0x823808 / readout 0x823814,
                 // Turing 0x409654 / readout 0x409660 (same field layout; the
                 // existing Turing SS block already opens 0x409650 and keeps
-                // it open). Pre-checks the family's master disable fuse, writes
-                // and verifies the override latch and masked readout, and
-                // restores the prior value + stock signature on mismatch.
+                // it open). `quadro = false` / \tx-no-quadro.txt opts out.
+                // Pre-checks the family's master disable fuse, writes and
+                // verifies the override latch and masked readout, and restores
+                // the prior value + stock signature on mismatch.
                 if tx_quadro {
                     match apply_quadro_override(gpu, family_is_turing(assets.family)) {
                         Ok(true) => quadro_applied = true,
@@ -1969,6 +2311,7 @@ pub fn run_transaction(
         );
     }
             }
+            }
         } else {
             // Probe: the same two writes, but a readback mismatch is the
             // EXPECTED verdict under a locked PLM and must not abort the
@@ -1985,7 +2328,7 @@ pub fn run_transaction(
         }
     }
 
-    if family_is_turing(assets.family) && !crate::tx::probe_file("\\tx-force-flr.txt") {
+    if family_is_turing(assets.family) && !tu11x_standard && !crate::tx::probe_file("\\tx-force-flr.txt") {
         // NO FLR on Turing: the FEAT PLM does NOT survive FLR there (13th
         // fire 2026-10-27: post-FLR plm relocked to 0xffffff8f, unlike Ada
         // where the AON island holds the unlock across FLR). The booter's
@@ -2012,7 +2355,7 @@ pub fn run_transaction(
                 return Err(TxError::EIO);
             }
         }
-    } else if family_is_turing(assets.family) {
+    } else if family_is_turing(assets.family) && !tu11x_standard {
         // \tx-force-flr.txt: force-FLR control arm (#286 TU116 bench).
         // DXGKRNL 457/549 on both park and completion no-FLR handoffs matches
         // the GA10x B7 no-FLR shape. Tests whether the driver accepts the
@@ -2029,7 +2372,7 @@ pub fn run_transaction(
             let q_ro0 = gpu.pci.bar_read_u32(gpu.bar, tb::TU10X_FEAT_READOUT_0 as u64);
             info!("FORCE-FLR Turing survival: quadro={q_ovr:#010x} readout0={q_ro0:#010x} (Turing FEAT block does not survive FLR - wiped/relocked expected; control arm does not assert)");
         }
-    } else if crate::tx::probe_file("\\tx-no-flr.txt") {
+    } else if !tu11x_standard && crate::tx::probe_file("\\tx-no-flr.txt") {
         // \tx-no-flr.txt: hand the unlocked Ada/GA10x device to the OS
         // WITHOUT the FLR. Per-family semantics settled 2026-12-01: Turing
         // skips the FLR unconditionally in the branch above (the FEAT PLM
@@ -2107,6 +2450,35 @@ pub fn run_transaction(
             gpu.pci.bar_read_u32(gpu.bar, (crate::tx::eng::SEC2 + 0x40) as u64),
         );
         info!("NO-FLR cleanup done: SEC2 CPUCTL={sec2_rb:#x} MBOX0={mbox_rb:#x} (want 0x10/0x0)");
+    } else if tu11x_standard {
+        // TU11x standard flow (GTX 16 / CMP 30HX): the clean post-Gen3 FLR is
+        // part of the unlock contract (the fuse-shadow overrides live across
+        // FLR, the old WPR2/FWSEC/booter residue does not). Mirrors the
+        // downstream cmp30hx-unlocker path.
+        if crate::tx::probe_file("\\tx-force-flr.txt") {
+            info!("TX-TU11X: \\tx-force-flr.txt present - redundant, the standard flow always runs the clean post-Gen3 FLR");
+        }
+        if crate::tx::probe_file("\\tx-no-flr.txt") {
+            info!("TX-TU11X: \\tx-no-flr.txt IGNORED - the standard TU11X unlock requires the clean post-Gen3 FLR before Windows handoff");
+        }
+        if tx_relock {
+            info!("TX-TU11X: \\tx-relock.txt IGNORED - the standard flow keeps all four PLM gates OPEN (no gate-close writes)");
+        }
+        info!("TU11X-GEN3: running clean post-Gen3 FLR to wipe FWSEC/Booter/WPR2 residue before Windows handoff (the FLR + persistent volatile fuse shadows are the acceptance path, 30-series-isomorphic)");
+        tb::flr_phase(gpu, assets.family, false)?;
+        crate::tu11x_fuse_host::post_flr_verify(gpu)?;
+        info!("POST-FLR: verified (clean FLR + TU11X-GEN3 fuse shadows active, Gen3 capability present; four PLM gates kept open)");
+        if let Some((select, advertise, route)) = tu11x_rebar {
+            // Combined rebar_then_tx on TU11x: the ReBAR pair ran before the
+            // transaction (claim + SBR + Stage B placement); the transaction's
+            // clean FLR resets the function-level XVE advertisement/selection
+            // state, so re-apply the same pair now and verify it by read-back.
+            // The Stage B BAR/bridge placement is preserved by flr_phase's
+            // config save/restore.
+            info!("TU11X-GEN3: re-applying the combined ReBAR pair after the clean FLR (select={select}, advertise={advertise})");
+            crate::tx::run_rebar_with_route(gpu, gpu.pci, select, advertise, route)?;
+            info!("TU11X-GEN3: ReBAR pair re-applied and readback-verified after FLR");
+        }
     } else {
         let flr_expect_unlock = payload_mode && booter_ok;
         tb::flr_phase(gpu, assets.family, flr_expect_unlock)?;
@@ -2161,6 +2533,32 @@ pub fn run_transaction(
             let ss1_rb = gpu.pci.bar_read_u32(0, crate::tx::regs::FEAT_SS1 as u64);
             info!(
                 "FEAT PLM relock [ga10x/ada, post-FLR, shape never benched]: plm={plm_rb:#010x} SS0={ss0_rb:#010x} SS1={ss1_rb:#010x}"
+            );
+        }
+    }
+
+    // 40-series unlock-first ReBAR stage: the deferred arm runs here, after
+    // the payload opened XVE_PLM/RECONFIG_PLM and the FLR completed, while
+    // the claim still holds the GOP disconnected. It performs its own SBR
+    // and unlock-survival readback, then Stage B + the XVE pair. The normal
+    // tail below rebuilds the console once and probes the post-GOP state.
+    if let Some(post) = post_unlock_rebar {
+        if assets.family == "ad102" {
+            if !run_ada_post_unlock_rebar(
+                gpu,
+                post,
+                &claim,
+                quadro_applied,
+                payload_mode,
+                tx_relock,
+            ) {
+                return Err(TxError::EIO);
+            }
+        } else {
+            info!(
+                "POST-REBAR: skipped - deferred 40-series arm configured for non-Ada family \
+                 '{}'; zero ReBAR writes",
+                assets.family
             );
         }
     }
@@ -2259,11 +2657,12 @@ pub fn run_transaction(
     Ok(())
 }
 
-/// Apply the opt-in Quadro hardware-graphics override behind the family's
-/// already-open FEAT gate. Returns `Ok(true)` when the override was written
-/// and verified, `Ok(false)` when the master disable fuse made it skip with
-/// zero writes. Mismatch/read failure restores the prior override value and
-/// returns `Err` (the caller restores the stock signature and unwinds).
+/// Apply the default-on Quadro hardware-graphics override behind the family's
+/// already-open FEAT gate (`quadro = false` / \tx-no-quadro.txt opts out).
+/// Returns `Ok(true)` when the override was written and verified, `Ok(false)`
+/// when the master disable fuse made it skip with zero writes. Mismatch/read
+/// failure restores the prior override value and returns `Err` (the caller
+/// restores the stock signature and unwinds).
 ///
 /// Ampere/Ada: `FEAT_OVR_QUADRO` 0x823808, `FEAT_READOUT_0` 0x823814,
 /// master disable 0x8203f0. Turing: `FEAT_OVR_QUADRO` 0x409654,

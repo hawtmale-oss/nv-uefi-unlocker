@@ -57,37 +57,46 @@ pub fn build_pinned_ga102() -> Result<Vec<u8>, String> {
     Ok(payload)
 }
 
-/// AD102 four-write chain (gpu-unlock-ada generate_v67.py, TOTORONG-derived):
-/// ONE fire performs four chained PLM writes + the mailbox marker.
-/// Gadgets: 0x21b2, 0x33fc, 0x256f, 0x7a02 (+ tail 0x31b5/0x771e).
-/// Note WPR_CFG opens to 0xFFFFF0FF — bits [11:0] region deliberately not
-/// all-ones (cmp170hx caution); FBPA/WPR/FEAT go to 0xFFFFFFFF.
+/// AD102 / RTX 40-series default payload (2026-12-29): the six-write AD10x
+/// grammar carrying FEAT_PLM (0x823804), XVE_PLM (0x88ff4) and RECONFIG_PLM
+/// (0x8200d8), all opened to 0xFFFFFFFF, plus the stock mailbox marker
+/// 0x67B00001. This replaces the legacy WPR_CFG/FBPA/WPR/FEAT four-write
+/// chain (44c36b2d…) so the single default payload serves SS, the 40-series
+/// OVR race (RECONFIG_PLM), and the XVE/ReBAR paths (XVE_PLM) without the
+/// former \tx-ada-feat-only.txt marker. `--gate six` pads the three unique
+/// writes to six frames by repeating the last entry (0x8200d8 is written
+/// idempotently four times). WPRCFG/FBPA/WPR stay at their stock values.
 pub const PATCHED_WORDS_AD102: &[(usize, u32)] = &[
     (0x1100, 0x00000007),
-    (0xF948, 0xFFFFF0FF), // write value #1 (WPR_CFG)
-    (0xF950, 0x000021B2), // gadget
-    (0xF960, 0x001FA7CC), // addr #1 WPR_CFG
-    (0xF968, 0x000033FC), // gadget
-    (0xF974, 0xFFFFFFFF), // value #2 (FBPA)
-    (0xF97C, 0x0000256F), // gadget
-    (0xF980, 0x00007A02), // gadget
-    (0xF984, 0x009A0148), // addr #2 FBPA
-    (0xF98C, 0x000033FC),
-    (0xF998, 0xFFFFFFFF), // value #3 (WPR)
-    (0xF9A0, 0x0000256F),
-    (0xF9A4, 0x00007A02),
-    (0xF9A8, 0x001FA7C4), // addr #3 WPR
-    (0xF9B0, 0x000033FC),
-    (0xF9BC, 0xFFFFFFFF), // value #4 (FEAT)
-    (0xF9C4, 0x0000256F),
-    (0xF9C8, 0x00007A02),
-    (0xF9CC, 0x00823804), // addr #4 FEAT
-    (0xF9D4, 0x000033FC),
-    (0xF9E0, 0x67B00001), // mailbox marker
-    (0xF9E8, 0x0000256F),
-    (0xF9EC, 0x00007A02),
-    (0xF9F8, 0x000031B5),
-    (0xF9FC, 0x0000771E),
+    (0xF93C, 0x00005F50), // entry r3 = canary ptr
+    (0xF944, 0xFFFFFFFF), // write value #1 (FEAT_PLM)
+    (0xF948, 0x00823804), // addr #1 FEAT_PLM
+    (0xF950, 0x0000257E), // entry pc -> write body
+    (0xF954, 0x00005F50), // frame 1 r3
+    (0xF95C, 0xFFFFFFFF), // write value #2 (XVE_PLM)
+    (0xF960, 0x00088FF4), // addr #2 XVE_PLM
+    (0xF968, 0x0000257E), // frame 1 ret -> write body
+    (0xF96C, 0x00005F50), // frame 2 r3
+    (0xF974, 0xFFFFFFFF), // write value #3 (RECONFIG_PLM)
+    (0xF978, 0x008200D8), // addr #3 RECONFIG_PLM
+    (0xF980, 0x0000257E), // frame 2 ret -> write body
+    (0xF984, 0x00005F50), // frame 3 r3
+    (0xF98C, 0xFFFFFFFF), // padded repeat #4 (RECONFIG_PLM)
+    (0xF990, 0x008200D8),
+    (0xF998, 0x0000257E),
+    (0xF99C, 0x00005F50), // frame 4 r3
+    (0xF9A4, 0xFFFFFFFF), // padded repeat #5 (RECONFIG_PLM)
+    (0xF9A8, 0x008200D8),
+    (0xF9B0, 0x0000257E),
+    (0xF9B4, 0x00005F50), // frame 5 r3
+    (0xF9BC, 0xFFFFFFFF), // padded repeat #6 (RECONFIG_PLM)
+    (0xF9C0, 0x008200D8),
+    (0xF9C8, 0x0000257E),
+    (0xF9CC, 0x00005F50), // frame 6 r3
+    (0xF9D8, 0x67B00001), // completion marker
+    (0xF9E0, 0x00007A02), // marker gadget
+    (0xF9EC, 0x000031B5), // publish I[0x1000]
+    (0xF9F0, 0x0000771E), // HS clean exit
 ];
 
 use crate::manifest::ad102_610::V67_AD102_PAYLOAD_SHA256;
@@ -360,48 +369,55 @@ pub fn build_pinned_tu102() -> Result<Vec<u8>, String> {
 }
 
 /// TU116/TU117 (GTX 16 series / CMP 30HX) V67 signature image — the
-/// 2026-12-10 EFI-green golden (falcgen 0.3.3 `--gate four-d27`, two-d27,
-/// sha256 a09fd699…). Same two policy writes as the historical e33c2c23
-/// golden (FEAT_PLM <- 0xffffffff, WPR2_HI <- 0), but on the field-proven
-/// `$r3` fill-sled entry (r3@0xF938=0x6140, V1@0xF940, A1@0xF944,
-/// pc@0xF94C) with the WRITE-ONLY 0xD27 terminal:
+/// standard four-gate golden (falcgen `--gate four-d27`, sha256 56e5addb…;
+/// byte-identical to downstream cmp30hx-unlocker's v67-tu11x-four-plm.bin).
+/// Four policy writes on the field-proven `$r3` fill-sled entry
+/// (r3@0xF938=0x6140, V1@0xF940, A1@0xF944, pc@0xF94C) with the
+/// WRITE-ONLY 0xD27 terminal:
+///   DEBUGCTRL_PLM 0x0210e0 <- 0xffffffff
+///   FLOORSWEEP_PLM 0x0210dc <- 0xffffffff
+///   XVE_B_PLM 0x088ab4 <- 0xffffffff
+///   XP3G_PLM0 0x08e1b0 <- 0xffffffff
 ///   0x8E18 <- 0, 0x8E08 <- 0xC2  (two 0xB9C fire-and-forget PRI submits)
 ///   -> 0xCBD token -> 0x1CDD mailbox publish -> exit @0x7EC6.
 /// The terminal issues no read-type service query, so it halts under the
 /// pre-driver read-doorbell starvation that killed the 0x7E62
 /// stock-completion golden e33c2c23 (D66's first 0x8E04 read never answers
 /// -> 5 s CPUCTL timeout -> loader ETimeout; TU117 1f83/1f95 + TU116 21c4).
+/// The loader then runs the downstream-proven host volatile fuse-shadow
+/// stage (restore shadows, clear 3 Gen3 disables + 7 SM_SPEED_SELECT,
+/// XVE/XP policy, leave the four PLM gates OPEN), restores the stock
+/// signature, and performs the clean post-Gen3 FLR before Windows handoff.
 /// History: c79208ac = TU116 park terminal (skipped D27, OS-rejected);
-/// e33c2c23 = 0x7E9A -> 0x7E62 single-word fix (full native D66/CCB/D27
-/// release, but read-starved in the pre-driver window). Field status of
-/// a09fd699: EFI-GREEN on TU116 21c4 2026-12-09/10 — C1/W2/D1/D2 entry 4/4,
-/// D1/D2 clean halt mbox0=0, POST-BOOT FEAT_PLM=0xffffffff + WPR2_HI=0,
-/// loader selectors SS0=0x88888888/SS1=0x8 read back, stock signature
-/// restored, FLR skipped, canary intact, POST-GOP intact, HANDOFF
-/// unlock=true (docs/evidence/tu116-21c4-d27-1210/); TU117 0.3.3 two-d27
-/// (#286 comment-14): dispatch fired, clean halt, release submitted, unlock
-/// survived driver init, driver still Code 43. Windows driver acceptance is
-/// still RED (TU116: legacy kernel deadlock / GSP Code 43) — read-back is
-/// the only verdict.
+/// e33c2c23 = 0x7E9A -> 0x7E62 single-word fix (read-starved);
+/// a09fd699 = 0.3.3 two-d27 EFI-green golden (FEAT_PLM+WPR2_HI; OS RED).
 pub const PATCHED_WORDS_TU11X: &[(usize, u32)] = &[
     (0x1100, 0x0000_0007), // f100 restore
     (0xF938, 0x0000_6140), // $r3 entry: canary pointer (guard)
-    (0xF940, 0xFFFF_FFFF), // entry r1 = V1 (FEAT_PLM open)
-    (0xF944, 0x0040_9650), // entry r0 = A1 (FEAT_PLM)
+    (0xF940, 0xFFFF_FFFF), // entry r1 = V1 (DEBUGCTRL_PLM open)
+    (0xF944, 0x0002_10E0), // entry r0 = A1 (DEBUGCTRL_PLM)
     (0xF94C, 0x0000_10B9), // entry pc -> write body
     (0xF950, 0x0000_6140), // frame 1 r3 (guard)
-    (0xF958, 0x0000_0000), // V2 = WPR2_HI <- 0
-    (0xF95C, 0x001F_A828), // A2 = WPR2_HI
+    (0xF958, 0xFFFF_FFFF), // V2 (FLOORSWEEP_PLM open)
+    (0xF95C, 0x0002_10DC), // A2 = FLOORSWEEP_PLM
     (0xF964, 0x0000_10B9), // pc -> write body
-    (0xF968, 0x0000_8E18), // terminal r3 = first service id (0xD27)
-    (0xF96C, 0x0000_00C2), // terminal r2 = release value (0x8E08 <- 0xC2)
-    (0xF970, 0x0000_0000), // terminal r1 = second-id << 6 term
-    (0xF974, 0x0000_0000), // terminal r0 (0xD27 overwrites it; dead)
-    (0xF97C, 0x0000_0D27), // pc -> write-only PRI cleanup
-    (0xF994, 0x0000_0000), // 0xD27 epilogue r0 pop -> 0xCBD r10 = mbox0 value 0
-    (0xF9A0, 0x0000_0CBD), // 0xD27 epilogue pc -> token
-    (0xF9B8, 0x0000_1CDD), // 0xCBD pop4 pc -> publisher
-    (0xF9BC, 0x0000_7EC6), // 0x1CDD return pc -> exit
+    (0xF968, 0x0000_6140), // frame 2 r3 (guard)
+    (0xF970, 0xFFFF_FFFF), // V3 (XVE_B_PLM open)
+    (0xF974, 0x0008_8AB4), // A3 = XVE_B_PLM
+    (0xF97C, 0x0000_10B9), // pc -> write body
+    (0xF980, 0x0000_6140), // frame 3 r3 (guard)
+    (0xF988, 0xFFFF_FFFF), // V4 (XP3G_PLM0 open)
+    (0xF98C, 0x0008_E1B0), // A4 = XP3G_PLM0
+    (0xF994, 0x0000_10B9), // pc -> write body
+    (0xF998, 0x0000_8E18), // terminal r3 = first service id (0xD27)
+    (0xF99C, 0x0000_00C2), // terminal r2 = release value (0x8E08 <- 0xC2)
+    (0xF9A0, 0x0000_0000), // terminal r1 = second-id << 6 term
+    (0xF9A4, 0x0000_0000), // terminal r0 (0xD27 overwrites it; dead)
+    (0xF9AC, 0x0000_0D27), // pc -> write-only PRI cleanup
+    (0xF9C4, 0x0000_0000), // 0xD27 epilogue r0 pop -> 0xCBD r10 = mbox0 value 0
+    (0xF9D0, 0x0000_0CBD), // 0xD27 epilogue pc -> token
+    (0xF9E8, 0x0000_1CDD), // 0xCBD pop4 pc -> publisher
+    (0xF9EC, 0x0000_7EC6), // 0x1CDD return pc -> exit
 ];
 
 use crate::manifest::tu11x_610::V67_TU11X_PAYLOAD_SHA256;
@@ -599,32 +615,39 @@ mod tests {
 
     #[test]
     fn tu116_payload_reproduces_pinned_sha256() {
-        // 0.3.3 two-d27 EFI-green golden (a09fd699…): $r3 entry + write-only
-        // 0xD27 terminal; sha pinned in manifest::tu11x_610.
+        // Standard four-gate golden (56e5addb…): $r3 entry + write-only 0xD27
+        // terminal; sha pinned in manifest::tu11x_610.
         let payload = build_pinned_tu116().expect("pinned payload must reproduce");
         assert_eq!(payload.len(), 0xFA00);
         assert_eq!(&payload[0..4], &0x4A7_u32.to_le_bytes());
         assert_eq!(&payload[0xF938..0xF93C], &0x6140_u32.to_le_bytes());
-        assert_eq!(&payload[0xF944..0xF948], &0x0040_9650_u32.to_le_bytes());
-        assert_eq!(&payload[0xF97C..0xF980], &0x0D27_u32.to_le_bytes());
-        assert_eq!(&payload[0xF9A0..0xF9A4], &0x0CBD_u32.to_le_bytes());
-        assert_eq!(&payload[0xF9BC..0xF9C0], &0x7EC6_u32.to_le_bytes());
+        assert_eq!(&payload[0xF944..0xF948], &0x0002_10E0_u32.to_le_bytes());
+        assert_eq!(&payload[0xF9AC..0xF9B0], &0x0D27_u32.to_le_bytes());
+        assert_eq!(&payload[0xF9D0..0xF9D4], &0x0CBD_u32.to_le_bytes());
+        assert_eq!(&payload[0xF9EC..0xF9F0], &0x7EC6_u32.to_le_bytes());
+        // Mirrors loader/src/main.rs FNV_TU11X.
+        assert_eq!(fnv1a32(&payload), 0xe85c_5bef);
     }
 
     #[test]
-    fn tu11x_table_is_the_d27_two_write_golden() {
-        // $r3 entry ($r3 guard at 0xF938) + the 0xD27 write-only terminal
-        // (0x8E18<-0, 0x8E08<-0xC2 -> 0xCBD -> 0x1CDD -> exit).
-        assert_eq!(PATCHED_WORDS_TU11X.len(), 18);
+    fn tu11x_table_is_the_d27_four_gate_golden() {
+        // $r3 entry ($r3 guard at 0xF938) + four PLM gates + the 0xD27
+        // write-only terminal (0x8E18<-0, 0x8E08<-0xC2 -> 0xCBD -> 0x1CDD -> exit).
+        assert_eq!(PATCHED_WORDS_TU11X.len(), 26);
         for &(off, v) in &[
             (0xF938, 0x0000_6140u32),
-            (0xF958, 0),
-            (0xF95C, 0x001F_A828),
-            (0xF968, 0x0000_8E18),
-            (0xF96C, 0x0000_00C2),
-            (0xF97C, 0x0000_0D27),
-            (0xF9B8, 0x0000_1CDD),
-            (0xF9BC, 0x0000_7EC6),
+            (0xF944, 0x0002_10E0),
+            (0xF958, 0xFFFF_FFFF),
+            (0xF95C, 0x0002_10DC),
+            (0xF970, 0xFFFF_FFFF),
+            (0xF974, 0x0008_8AB4),
+            (0xF988, 0xFFFF_FFFF),
+            (0xF98C, 0x0008_E1B0),
+            (0xF998, 0x0000_8E18),
+            (0xF99C, 0x0000_00C2),
+            (0xF9AC, 0x0000_0D27),
+            (0xF9E8, 0x0000_1CDD),
+            (0xF9EC, 0x0000_7EC6),
         ] {
             assert!(PATCHED_WORDS_TU11X.contains(&(off, v)), "missing {off:#x}={v:#x}");
         }

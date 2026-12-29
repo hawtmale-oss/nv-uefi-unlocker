@@ -55,6 +55,10 @@ mod cmp_fuse_core;
 #[cfg(feature = "tx")]
 mod cmp_fuse_host;
 #[cfg(feature = "diag")]
+mod tu11x_fuse_core;
+#[cfg(feature = "tx")]
+mod tu11x_fuse_host;
+#[cfg(feature = "diag")]
 mod tx_fwsec;
 #[cfg(feature = "diag")]
 mod tx_booter;
@@ -611,6 +615,17 @@ fn resolve_rebar_auto(gpu: &tx::TxGpu, g: &pci::FoundGpu) -> Option<(u32, u32)> 
          advertise field {adv} (aperture {aperture_mib} MiB, advertised top {top_mib} MiB; \
          demand = max(select, advertise-top))"
     );
+    let stage_b_armed =
+        config::rebar_realloc().is_some() || config::rebar_place_at_for(g).is_some();
+    if select >= 16 && !stage_b_armed {
+        info!(
+            "REBAR-AUTO: NOTE - {aperture_mib} MiB demand with no Stage B placement armed; set \
+             rebar_realloc = best-effort (or rebar_place_at = <base>/<len>) so Stage B can move \
+             BAR1 into a size-aligned hole / expand the parent prefetch window inside the claim \
+             window. Without it the plain Stage A pair requires the current BAR1 base/window to \
+             already host the aperture"
+        );
+    }
     Some((select as u32, adv as u32))
 }
 
@@ -724,9 +739,12 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
     // TPC unlock / lock-back configuration (tx.ini `tpc_unlock` / `tpc_lock`
     // or legacy markers `\tx-tpc-unlock.txt` / `\tx-tpc-lock.txt`). No PCI
     // ID gate: the host stage identifies the die from PMC_BOOT_0 and the
-    // live TPC registers. Turing TU10x/16xx needs the all-gates 12-write
-    // golden (the historical tu10x ss 2-write golden is refused before any
-    // GPU transaction); Ada AD107 round 6 needs the six-write payload that
+    // live TPC registers. TU10x needs the all-gates 12-write golden (the
+    // historical tu10x ss 2-write golden is refused before any GPU
+    // transaction); TU11x uses the standard four-gate golden whose
+    // DEBUGCTRL_PLM + FLOORSWEEP_PLM gates are all the Turing TPC stage
+    // consumes (20-series standard `run_tpc_edit`); Ada AD107 round 6 needs
+    // the six-write payload that
     // writes WPRCFG/WPR/FEAT plus `CTRL_OPT_TPC_GPC0/1` (heavy-secure) and
     // a heavy-secure `SECURE_FUSE_RESENSE_DISABLE=0` probe (0x821058).
     // Round 4 proved host L0 target writes are DSOV-blocked and CMD_SENSE_CTRL
@@ -1009,13 +1027,67 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
     // rebuild, so the transaction claim must still remember that the target
     // owned a console child - otherwise issue #261's guard skips the TX
     // tail rebuild and the handoff stays dark.
-    if let Some((rebar_idx, rebar_adv)) = rebar_pair {
-        let rebar_route = config::rebar_route();
-        let route_label = match rebar_route {
-            txini::RebarRoute::Ecam => "ECAM-direct (xve_pair)",
-            txini::RebarRoute::CyaCfg => "XVE-MMIO CFG activate (CYA untouched)",
-            txini::RebarRoute::XvePair => "XVE-MMIO pair",
-        };
+    // Verified pair for a post-FLR re-apply on TU11x: that standard flow
+    // runs a clean FLR which resets the XVE ReBAR advertisement/selection,
+    // unlike the tu10x no-FLR chain.
+    let mut rebar_verified_pair: Option<(u32, u32, txini::RebarRoute)> = None;
+    let rebar_route = config::rebar_route();
+    let route_label = match rebar_route {
+        txini::RebarRoute::Ecam => "ECAM-direct (xve_pair)",
+        txini::RebarRoute::CyaCfg => "XVE-MMIO CFG activate (CYA untouched)",
+        txini::RebarRoute::XvePair => "XVE-MMIO pair",
+    };
+    // 40-series (AD10x) reverse ordering and route guard: the default Ada
+    // payload opens FEAT_PLM + XVE_PLM + RECONFIG_PLM inside the V67
+    // transaction, so the XVE pair cannot be written before the unlock
+    // (host writes are PLM-gated until XVE_PLM opens); host CYA/CFG writes
+    // are ignored on Ada and the default payload leaves CYA/CFG stock.
+    // Defer the active arm into the transaction's post-FLR tail instead of
+    // running the 16-30-series pre-TX ReBAR arm here.
+    let rebar_ada40 = asset_family(g.device_id) == Some("ad102");
+    let mut ada_post_unlock_rebar: Option<(u32, u32, txini::RebarRoute)> = None;
+    let mut rebar_pre_arm_skipped = false;
+    if let Some((select, advertise)) = rebar_pair.filter(|&(s, a)| s != 0 || a != 0) {
+        if rebar_ada40 {
+            if !rebar_route.supported_by_ada_default_payload() {
+                info!(
+                    "REBAR: REFUSED before write - rebar_route = cya_cfg is unsupported on \
+                     40-series (AD10x) with the default FEAT_PLM+XVE_PLM+RECONFIG_PLM payload: \
+                     host CYA/CFG writes are ignored on Ada and the payload leaves CYA/CFG \
+                     stock; use rebar_route = xve_pair (the default). Zero ReBAR writes"
+                );
+                if !rebar_then_tx {
+                    tx::handoff_out(&pci);
+                    return CardOutcome::Attempted;
+                }
+                info!(
+                    "REBAR: zero ReBAR writes; continuing the combined run with the 40-series \
+                     unlock transaction only (set rebar_route = xve_pair to enable ReBAR)"
+                );
+                rebar_pre_arm_skipped = true;
+            } else if !rebar_then_tx {
+                info!(
+                    "REBAR: REFUSED before write - 40-series rebar-only (rebar_then_tx = false) \
+                     cannot write the XVE pair: XVE_PLM is opened only by the default unlock \
+                     payload, so the unlock-first combined flow is required; enable \
+                     rebar_then_tx (default for active pair/auto arms). Zero ReBAR writes"
+                );
+                tx::handoff_out(&pci);
+                return CardOutcome::Attempted;
+            } else {
+                info!(
+                    "REBAR-DEFERRED: 40-series unlock-first ordering (XVE_PLM is PLM-locked \
+                     until the default payload runs): deferring ReBAR to the transaction tail - \
+                     unlock payload + FLR first, then claim-held SBR, unlock-survival readback, \
+                     Stage B placement + XVE pair, native-GOP reconnect, unlock recheck, handoff \
+                     (select={select}, advertise={advertise}, route {route_label})"
+                );
+                ada_post_unlock_rebar = Some((select, advertise, rebar_route));
+                rebar_pre_arm_skipped = true;
+            }
+        }
+    }
+    if let Some((rebar_idx, rebar_adv)) = rebar_pair.filter(|_| !rebar_pre_arm_skipped) {
         info!(
             "TX: rebar pair arm (target size_idx {}, advertise field {}, route {}, SBR built-in) - claiming first (11-22 discipline), NO FLR, NO post-write reset; recovery = power-off (0 = that side is NOT written)",
             rebar_idx, rebar_adv, route_label
@@ -1196,6 +1268,7 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
                                 // seeded into the TX claim so the #261 guard
                                 // still runs that tail rebuild (default
                                 // reconnect = on; `reconnect = off` opts out).
+                                rebar_verified_pair = Some((rebar_idx, rebar_adv, rebar_route));
                                 let note = if config::reconnect_off() {
                                     "combined rebar_then_tx: intermediate console rebuild skipped; TX tail rebuild disabled (reconnect = off) - dark handoff"
                                 } else {
@@ -1244,7 +1317,7 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
                 }
                 drop(claim);
                 if rebar_then_tx {
-                    info!("REBAR: rebar_then_tx arm - claim released, FALLING THROUGH to the full unlock transaction (fresh claim inside; Turing skips FLR so the pair survives the chain)");
+                    info!("REBAR: rebar_then_tx arm - claim released, FALLING THROUGH to the full unlock transaction (fresh claim inside; tu10x skips FLR so the pair survives the chain, TU11x re-applies the pair after its clean post-Gen3 FLR)");
                     // Fall through: no handoff_out, and NOT the match-tail
                     // return below - control must leave this whole if-block
                     // to reach the transaction code. The flag escapes the
@@ -1338,10 +1411,10 @@ so no transaction was attempted and nothing was written"
     // read-back remains the only verdict. Pins mirror assets/src/manifest.rs
     // (update together with the payload patch tables).
     const FNV_GA102: u32 = 0x0fe4_85ba; // sha256 2a0aa1f8...
-    const FNV_AD102: u32 = 0xeee8_6a93; // sha256 44c36b2d...
+    const FNV_AD102: u32 = 0x8899_0799; // sha256 4964b490... (FEAT_PLM+XVE_PLM+RECONFIG_PLM default)
     const FNV_TU10X: u32 = 0xa3e4_9685; // sha256 91065d95... (12-write all-gates default)
     const FNV_TU10X_SS: u32 = 0xeaaa_cf5a; // sha256 b0ec9029... (historical 2-write ss-only)
-    const FNV_TU11X: u32 = 0xde64_10ef; // sha256 a09fd699... (0.3.3 two-d27 EFI-green golden)
+    const FNV_TU11X: u32 = 0xe85c_5bef; // sha256 56e5addb... (standard four-gate golden: DEBUGCTRL/FLOORSWEEP/XVE_B/XP3G)
     const FNV_DIRECT_SS: u32 = 0xa672_ccc5; // sha256 de7288bc... (cmp50hx lineage)
     const FNV_CMP_GEN3: u32 = 0xab0614e5; // sha256 237cb5b0... (falcgen --gate cmp40hx)
     #[derive(Clone, Copy)]
@@ -1581,7 +1654,15 @@ so no transaction was attempted and nothing was written"
     // through the bridges). Skip-class errors never reach the enable point, so
     // the slot is None there and the arms below do nothing.
     let mut bridge_master = None;
-    match tx::run_transaction(&gpu, &assets, g.handle, identity, &mut bridge_master, rebar_gop_seen, rebar_initial_attrs) {
+    let post_unlock_rebar = ada_post_unlock_rebar.map(|(select, advertise, route)| {
+        tx::PostUnlockRebar {
+            g,
+            select,
+            advertise,
+            route,
+        }
+    });
+    match tx::run_transaction(&gpu, &assets, g.handle, identity, &mut bridge_master, rebar_gop_seen, rebar_initial_attrs, rebar_verified_pair, post_unlock_rebar) {
         Ok(()) => {
             info!("SELECTOR RESULT: transaction complete");
             tx::handoff_out(&pci);

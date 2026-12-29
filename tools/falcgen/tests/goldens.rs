@@ -7,7 +7,7 @@
 use falcgen::synth::{
     preset_bar1, preset_cmp40hx, preset_cmp_gen3, preset_ss, preset_tu10x_default, sha256_hex,
     synth, synth_ad102, synth_cmp40hx, synth_cmp_gen3, synth_four_tu11x_d27, synth_ga102,
-    synth_tu10x_default, Geometry, MARKER_AD102, MARKER_AD102_BAR1,
+    synth_six_ad102, synth_tu10x_default, Geometry, MARKER_AD102, MARKER_AD102_BAR1,
 };
 
 const TU102: &str = "b0ec90294d1de3c67e024631c0a11000f281470d76eed806fc24c66b7fd1ef41";
@@ -17,11 +17,20 @@ const TU102: &str = "b0ec90294d1de3c67e024631c0a11000f281470d76eed806fc24c66b7fd
 /// (`V67_TU10X_PAYLOAD_SHA256`) and loader/src/main.rs (FNV 0xa3e49685).
 const TU10X_DEFAULT: &str =
     "91065d9543d3f35b41a9dfef78ed6afcf7599d2c0aa19bfd2feb9aedb388b123";
-/// 0.3.3 two-d27 EFI-green TU11x golden: `$r3` entry + write-only 0xD27
-/// terminal (supersedes the read-starved stock-completion golden e33c2c23).
-const TU11X: &str = "a09fd699d30a2c011880aa4e374087628a018c4fbff8e63c6af9e2199cb206d5";
+/// Standard TU11x golden: `$r3` entry + write-only 0xD27 terminal over the
+/// four-gate write set (DEBUGCTRL/FLOORSWEEP/XVE_B/XP3G), matching the
+/// downstream cmp30hx-unlocker 64 KB payload (host fuse-shadow + clean FLR).
+/// Supersedes the read-starved stock-completion golden e33c2c23 and the
+/// two-d27 EFI-green golden a09fd699.
+const TU11X: &str = "56e5addb843e5562db9fa7b6dade7b2badea08b4d03822bccabcd09c26ced9d8";
 const GA102: &str = "2a0aa1f86d0b6afff5214d641d87d46dc98ef06ed908ff05d0ddbad5ffb7e197";
-const AD102: &str = "44c36b2d6b3424e53e18f3e55db85c833655de071ce66ce42749588a4a7dc8cb";
+/// Default Ada payload (2026-12-29): FEAT_PLM + XVE_PLM + RECONFIG_PLM on
+/// the six-write grammar (three unique writes padded by repeating RECONFIG_PLM).
+const AD102: &str = "4964b4902b139bcf289a951a611a19227a05d8fe7140b7f9125495288fc9a994";
+/// Legacy Ada four-write chain (WPR_CFG/FBPA/WPR/FEAT), retained as the
+/// synth_ad102 golden reference and the gpu-unlock-ada historical artifact.
+const AD102_LEGACY_FOUR: &str =
+    "44c36b2d6b3424e53e18f3e55db85c833655de071ce66ce42749588a4a7dc8cb";
 /// gpu-unlock-bar1 eight-card 64G artifact (bar1-64g-report.md).
 const AD102_BAR1_64G: &str =
     "cf3566d0887d3d31e8cb3611bf0a1b3fafcd9584ea7a73306f75f8d0eafb1284";
@@ -113,8 +122,16 @@ fn ss_preset_reproduces_the_pinned_tables() {
     assert_eq!(got, TU11X);
     let got = sha256_hex(&synth_ga102(&preset_ss("ga102").unwrap()));
     assert_eq!(got, GA102);
-    let got = sha256_hex(&synth_ad102(&preset_ss("ad102").unwrap(), MARKER_AD102));
+    let got = sha256_hex(&synth_six_ad102(&preset_ss("ad102").unwrap()));
     assert_eq!(got, AD102);
+    let legacy = [
+        (0x001f_a7cc, 0xffff_f0ff),
+        (0x009a_0148, 0xffff_ffff),
+        (0x001f_a7c4, 0xffff_ffff),
+        (0x0082_3804, 0xffff_ffff),
+    ];
+    let got = sha256_hex(&synth_ad102(&legacy, MARKER_AD102));
+    assert_eq!(got, AD102_LEGACY_FOUR);
 }
 
 #[test]

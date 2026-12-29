@@ -125,9 +125,11 @@ impl Geometry {
     /// doorbell (TU117 1f83/1f95 + TU116 21c4: 5 s CPUCTL timeout -> loader
     /// ETimeout, #286/#348). It is FIELD-DEAD on TU11x silicon and is kept
     /// only for historical golden reconstruction. The current TU11x golden is
-    /// `synth_four_tu11x_d27(&preset_ss("tu11x"))` = a09fd699… (field-proven
-    /// `$r3` entry + write-only 0xD27 terminal; EFI-GREEN on TU116 21c4
-    /// 2026-12-09/10 and TU117 0.3.3; Windows driver acceptance still RED).
+    /// `synth_four_tu11x_d27(&preset_ss("tu11x"))` = 56e5addb… (field-proven
+    /// `$r3` entry + write-only 0xD27 terminal over the four Gen3/fuse PLM
+    /// gates DEBUGCTRL/FLOORSWEEP/XVE_B/XP3G; the downstream cmp30hx-unlocker
+    /// standard flow then applies the volatile fuse-shadow overrides on the
+    /// host and runs a clean post-Gen3 FLR before Windows handoff).
     pub fn tu11x() -> Self {
         let mut g = Self::tu102();
         g.tail.b6c = 0x7E62; // historical stock-completion entry (read-starved)
@@ -1812,10 +1814,11 @@ pub const MARKER_AD102_BAR1: u32 = 0x67B0_0004;
 /// check instead of a documented number.
 pub fn write_budget(family: &str) -> usize {
     match family {
-        "tu102" | "tu11x" => {
+        "tu102" => {
             let g = Geometry::tu102();
             ((g.tail_base - g.chain_base) / g.stride) as usize
         }
+        "tu11x" => 4, // the $r3 write-only-D27 lane carries 1..=4 writes (four-gate standard golden)
         "ga102" => 1, // the plain path = the golden put-list; multi-write = the gate lanes (see budget_table)
         "ad102" => 4, // the 25-word put-list carries exactly four writes
         _ => 0,
@@ -1847,21 +1850,33 @@ pub fn budget_table() -> String {
 
 /// Gate preset "ss": the stock per-family unlock write chains. Each list
 /// reproduces its pinned payload table byte-for-byte (tests/goldens.rs):
-/// tu102 → b0ec9029…, tu11x → a09fd699… (via synth_four_tu11x_d27; the old
+/// tu102 → b0ec9029…, tu11x → 56e5addb… (via synth_four_tu11x_d27; the old
 /// 0x7E62 stock-completion golden e33c2c23 is FIELD-DEAD on silicon),
-/// ga102 → 2a0aa1f8…, ad102 → 44c36b2d….
-/// Turing: open the FEAT PLM (0x409650) then clear WPR2_HI (0x1fa828).
+/// ga102 → 2a0aa1f8…, ad102 → 4964b490… (default FEAT_PLM + XVE_PLM +
+/// RECONFIG_PLM on the six-write AD10x grammar; the legacy WPR_CFG → FBPA →
+/// WPR → FEAT four-write chain 44c36b2d… remains reproducible with literal
+/// four-write input to synth_ad102).
+/// TU116/TU117: open the four fuse/PCIe PLM gates (DEBUGCTRL_PLM,
+/// FLOORSWEEP_PLM, XVE_B_PLM, XP3G_PLM0) for the standard volatile
+/// fuse-shadow + clean post-Gen3 FLR flow; no FEAT/SS writes in the payload.
+/// TU102: open the FEAT PLM (0x409650) then clear WPR2_HI (0x1fa828).
 /// GA10x: open FEAT_OVR_PLM (0x823804); SS0/SS1 are host-side writes after.
-/// Ada: the WPR_CFG → FBPA → WPR → FEAT four-write chain.
+/// Ada: FEAT_PLM + XVE_PLM + RECONFIG_PLM, letting the single default payload
+/// serve SS, the OVR race and the XVE/ReBAR routes without a feat-only marker.
 pub fn preset_ss(family: &str) -> Option<Vec<(u32, u32)>> {
     match family {
-        "tu102" | "tu11x" => Some(vec![(0x0040_9650, 0xffff_ffff), (0x001f_a828, 0)]),
+        "tu102" => Some(vec![(0x0040_9650, 0xffff_ffff), (0x001f_a828, 0)]),
+        "tu11x" => Some(vec![
+            (0x0002_10e0, 0xffff_ffff), // DEBUGCTRL_PLM
+            (0x0002_10dc, 0xffff_ffff), // FLOORSWEEP_PLM
+            (0x0008_8ab4, 0xffff_ffff), // XVE_B_PLM
+            (0x0008_e1b0, 0xffff_ffff), // XP3G_PLM0
+        ]),
         "ga102" => Some(vec![(0x0082_3804, 0xffff_ffff)]),
         "ad102" => Some(vec![
-            (0x001f_a7cc, 0xffff_f0ff),
-            (0x009a_0148, 0xffff_ffff),
-            (0x001f_a7c4, 0xffff_ffff),
-            (0x0082_3804, 0xffff_ffff),
+            (0x0082_3804, 0xffff_ffff), // FEAT_PLM
+            (0x0008_8ff4, 0xffff_ffff), // XVE_PLM
+            (0x0082_00d8, 0xffff_ffff), // RECONFIG_PLM (six-write padding repeats this)
         ]),
         _ => None,
     }
@@ -2186,7 +2201,7 @@ mod tests {
     #[test]
     fn budgets_match_the_frame_arithmetic() {
         assert_eq!(write_budget("tu102"), 2);
-        assert_eq!(write_budget("tu11x"), 2);
+        assert_eq!(write_budget("tu11x"), 4);
         assert_eq!(write_budget("ga102"), 1);
         assert_eq!(write_budget("ad102"), 4);
         assert_eq!(write_budget("gb20x"), 0); // no SEC2 carrier, not a family
@@ -2331,7 +2346,7 @@ mod tests {
         assert_eq!(synth(&preset_ss("tu102").unwrap(), &geo).len(), V67_SIZE);
         assert_eq!(synth_four_tu11x_d27(&preset_ss("tu11x").unwrap()).len(), V67_SIZE);
         assert_eq!(synth_ga102(&preset_ss("ga102").unwrap()).len(), V67_SIZE);
-        assert_eq!(synth_ad102(&preset_ss("ad102").unwrap(), MARKER_AD102).len(), V67_SIZE);
+        assert_eq!(synth_six_ad102(&preset_ss("ad102").unwrap()).len(), V67_SIZE);
         assert_eq!(synth_pivot().len(), V67_SIZE);
         let (w, _) = preset_bar1(64).unwrap();
         assert_eq!(synth_ad102(&w, MARKER_AD102_BAR1).len(), V67_SIZE);

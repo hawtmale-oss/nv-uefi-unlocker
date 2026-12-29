@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "description": "Pinned official upstream releases downloaded and SHA-256 verified at install/runtime. Zero binaries are committed to this repository.",
+  "releases": {
+    "nvbios": {
+      "repo": "Panchovix/nvidia-vbios-vix-editor",
+      "tag": "v0.1.54",
+      "filename": "nvbios.exe",
+      "url": "https://github.com/Panchovix/nvidia-vbios-vix-editor/releases/download/v0.1.54/nvbios.exe",
+      "sha256": "a8ade8d9173e87ddb171493cf35db1997e4d81ed09c83ad69918296bd146d948",
+      "size_bytes": 9811968,
+      "stage": "stage2-vix",
+      "required": true,
+      "purpose": "Offline NVIDIA VBIOS power/OCP table editor, verifier, and normalizer"
+    },
+    "vbios_loader": {
+      "repo": "Panchovix/nvidia-windows-vbios-vix-loader",
+      "tag": "v0.5.1",
+      "filename": "vbios-loader.exe",
+      "url": "https://github.com/Panchovix/nvidia-windows-vbios-vix-loader/releases/download/v0.5.1/vbios-loader.exe",
+      "sha256": "716e374974963ab858ad2db32d2468ea85609da81df113aa26269aaef3e27a38",
+      "size_bytes": 611328,
+      "stage": "stage2-vix",
+      "required": true,
+      "purpose": "Windows driver registry VBIOS overlay loader (zero SPI flash)"
+    },
+    "nv_uefi_unlocker": {
+      "repo": "physicsdolphin/nv-uefi-unlocker",
+      "tag": "v2.3.0-rc6",
+      "filename": "nv-uefi-unlocker-v2.3.0-rc6.zip",
+      "url": "https://github.com/physicsdolphin/nv-uefi-unlocker/releases/download/v2.3.0-rc6/nv-uefi-unlocker-v2.3.0-rc6.zip",
+      "sha256": "d5791793de5dd36eee5cfc8e539c4330c2cea7a3aad8136addcc870b05dabb7c",
+      "size_bytes": 1697199,
+      "stage": "stage1-uefi",
+      "required": false,
+      "purpose": "Volatile UEFI 2x Tensor Core + Default-ON Quadro unlocker USB bundle"
+    },
+    "ssdiag": {
+      "repo": "physicsdolphin/nv-uefi-unlocker",
+      "tag": "v2.3.0-rc6",
+      "filename": "ssdiag-x86_64-windows-0.9.13.exe",
+      "url": "https://github.com/physicsdolphin/nv-uefi-unlocker/releases/download/v2.3.0-rc6/ssdiag-x86_64-windows-0.9.13.exe",
+      "sha256": "12ba7dac7bbe6ba4884cdcb309c8c839687c47ee6b59ab131cb57f1f86b4ddea",
+      "size_bytes": 933376,
+      "stage": "stage1-uefi",
+      "required": false,
+      "purpose": "Read-only Windows unlock & fuse readout diagnostic utility"
+    }
+  }
+}

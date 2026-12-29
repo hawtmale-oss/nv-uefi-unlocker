@@ -56,6 +56,24 @@ function Get-ManifestData {
     return $obj
 }
 
+function Get-Sha256Hex {
+    param([string]$Path)
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $stream = $null
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        $hash = $sha256.ComputeHash($stream)
+        return [System.BitConverter]::ToString($hash).Replace('-', '').ToLowerInvariant()
+    } finally {
+        if ($null -ne $stream) {
+            $stream.Dispose()
+        }
+        if ($null -ne $sha256) {
+            $sha256.Dispose()
+        }
+    }
+}
+
 function Test-Sha256Strict {
     param(
         [string]$FilePath,
@@ -69,7 +87,7 @@ function Test-Sha256Strict {
     if (-not (Test-Path -LiteralPath $FilePath)) {
         throw "File missing for SHA-256 check: $FilePath"
     }
-    $actual = (Get-FileHash -LiteralPath $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $actual = Get-Sha256Hex -Path $FilePath
     if ($actual -ne $normExpected) {
         throw "SHA-256 MISMATCH for $Label! Expected $normExpected, got $actual. Refusing to continue."
     }
@@ -124,7 +142,7 @@ function Invoke-VerifiedDownload {
     $destPath = Join-Path $VendorDir $filename
 
     if (Test-Path -LiteralPath $destPath) {
-        $existing = (Get-FileHash -LiteralPath $destPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $existing = Get-Sha256Hex -Path $destPath
         if ($existing -eq $expectedSha.ToLowerInvariant()) {
             Write-Step "Cached $filename verified (SHA-256 OK)."
             return $destPath
@@ -364,7 +382,7 @@ function Invoke-SelfTest {
         New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
         $probeFile = Join-Path $tempRoot 'probe.txt'
         Write-Utf8LfFile -Path $probeFile -Content "selftest-payload"
-        $goodHash = (Get-FileHash -LiteralPath $probeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $goodHash = Get-Sha256Hex -Path $probeFile
         Test-Sha256Strict -FilePath $probeFile -ExpectedHash $goodHash -Label 'probe' | Out-Null
 
         $rejected = $false

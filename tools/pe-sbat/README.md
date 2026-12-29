@@ -1,28 +1,29 @@
-# pe-sbat — 原生 PE `.sbat` 补节工具 · [English](README.en.md)
+# pe-sbat — native PE `.sbat` section tool · [中文](README.zh.md)
 
-一个零依赖的宿主侧小工具：给未签名 PE 追加 shim ≥ 15.3 要求的 `.sbat`
-节、校验结果，并打印 MokManager 哈希登记所用的 PE image hash。它是
-Secure Boot 路线 B 中 `objcopy` 补节步骤的原生替代；签名仍由 `signtool`
-或 `sbsign` 完成。
+A small, zero-dependency host-side tool that appends the `.sbat` PE section
+required by shim ≥ 15.3, verifies the result, and prints the PE image hash
+used by MokManager hash enrollment. It is the native replacement for the
+`objcopy` step in Secure Boot Route B; signing stays with `signtool` or
+`sbsign`.
 
-独立 crate（与 `tools/ssdiag`、`tools/falcgen` 同车道）：独立版本、
-`Cargo.lock`、`target/` 与发布节奏。
+It is a detached crate (same lane as `tools/ssdiag` and `tools/falcgen`):
+own version, `Cargo.lock`, `target/` directory and release cadence.
 
-## 构建与测试
+## Build and test
 
 ```bash
 cd tools/pe-sbat
 cargo build --release
 cargo test
-# 或在仓库根目录：
+# or from the repo root:
 cargo build --release --manifest-path tools/pe-sbat/Cargo.toml
 cargo test --manifest-path tools/pe-sbat/Cargo.toml
 ```
 
-产物：Windows `tools/pe-sbat/target/release/pe-sbat.exe`；Linux
-`tools/pe-sbat/target/release/pe-sbat`。
+Artifact: `tools/pe-sbat/target/release/pe-sbat.exe` (Windows) or
+`tools/pe-sbat/target/release/pe-sbat` (Linux).
 
-## 用法
+## Usage
 
 ```text
 pe-sbat info <efi> [--json]
@@ -31,61 +32,66 @@ pe-sbat verify --input <unsigned> --output <patched> --sbat <csv> [--strict]
 pe-sbat hash <efi> [--json]
 ```
 
-示例：
+Examples:
 
 ```bash
-# 只读检查 loader
+# inspect the loader before touching it
 pe-sbat info BOOTX64.EFI
 
-# 追加 sbat.csv；已签名输入、已有 .sbat、头区无空位都会拒绝
+# append sbat.csv; refuses signed input, existing .sbat and no header room
 pe-sbat add-sbat --input BOOTX64.EFI --output BOOTX64.sbat.efi --sbat sbat.csv
 
-# 对本工具的自产输出做逐字节自检
+# byte-exact self-check (our deterministic output)
 pe-sbat verify --input BOOTX64.EFI --output BOOTX64.sbat.efi --sbat sbat.csv --strict
 
-# shim/MokManager 的 PE image hash + 整文件 SHA-256
+# shim/MokManager PE image hash + whole-file SHA-256
 pe-sbat hash BOOTX64.sbat.efi
 ```
 
-退出码：`0` 成功、`1` 拒绝/失败、`2` 用法错误；拒绝时 stderr 带稳定
-`E_*` 码（`E_NOT_PE`、`E_SIGNED`、`E_EXISTS`、`E_NO_HEADER_ROOM`、
-`E_BAD_ALIGN`、`E_OVERFLOW`、`E_OUTPUT_EXISTS`、`E_VERIFY` 等）。
+Exit codes: `0` success, `1` refused/failed, `2` usage error. Refusals print a
+stable `E_*` code (`E_NOT_PE`, `E_SIGNED`, `E_EXISTS`, `E_NO_HEADER_ROOM`,
+`E_BAD_ALIGN`, `E_OVERFLOW`, `E_OUTPUT_EXISTS`, `E_VERIFY`, ...).
 
-## 行为
+## Behavior
 
-- **最小差分**：只改 `NumberOfSections`、`SizeOfImage`、
-  `SizeOfInitializedData` 与 40 字节节项；DOS 头、`e_lfanew`、
-  `TimeDateStamp`、COFF characteristics、CheckSum 保持原值。`objcopy`
-  会重写其中几项，因此不追求逐字节等同；`verify`（不带 `--strict`）允许
-  objcopy 的头区重写，但逐项检查所有影响加载的字段。
-- **确定性**：相同输入字节 + 相同 SBAT 文本 → 相同输出字节；不写时间戳、
-  不写随机填充。
-- **原子写**：先写同目录临时文件，回读比对通过后再重命名；失败不留半成品。
-- **拒绝已签名输入**：必须先补节、后签名。
-- **不搬移头区**：节表后没有 40 字节空位时直接拒绝，不移动既有数据。
+- **Minimal diff.** Only `NumberOfSections`, `SizeOfImage`,
+  `SizeOfInitializedData` and the 40-byte section entry change; the DOS
+  header, `e_lfanew`, `TimeDateStamp`, COFF characteristics and CheckSum are
+  preserved. `objcopy` rewrites several of those, so byte-identical parity is
+  not a goal. `verify` (without `--strict`) tolerates objcopy's header
+  rewrites while checking every field that affects loading.
+- **Deterministic.** Same input bytes + same SBAT text produce the same
+  output bytes; no timestamps or random padding.
+- **Atomic.** The output is written to a same-directory temporary file,
+  re-read and compared, then renamed. A failure leaves no partial output.
+- **Refuses signed input.** Patch first, sign afterwards.
+- **No header relocation.** If the section table has no 40 bytes of slack
+  before the first raw section, the tool refuses instead of moving data.
 
-## 可选 fixture 测试
+## Optional fixture tests
 
-合成 PE32/PE32+ 测试无条件运行；真实 EFI 与签名对由环境变量门控：
+The test suite runs synthetic PE32/PE32+ fixtures unconditionally. Real EFI
+files and signing pairs are environment-gated:
 
 ```bash
-# 金标文件名：v2.1.10.efi、v2.1.11.efi、v2.1.12-rc6.efi、v2.2.1.efi
-# 缺失的文件会跳过
+# golden release fixtures named v2.1.10.efi, v2.1.11.efi,
+# v2.1.12-rc6.efi, v2.2.1.efi (missing files are skipped)
 export PE_SBAT_GOLDEN_DIR=/path/to/fixtures
 
-# 同一镜像签名前/后：image hash 必须相等
+# same image before/after Authenticode signing; image hashes must match
 export PE_SBAT_UNSIGNED=/path/to/unsigned.efi
 export PE_SBAT_SIGNED=/path/to/signed.efi
 
-# objcopy 在 PATH 中，或显式指定路径
+# objcopy on PATH, or an explicit executable path
 export PE_SBAT_OBJCOPY=/path/to/objcopy
 cargo test
 ```
 
-## 边界
+## Boundaries
 
-仅宿主侧：不签名、不管理密钥/MOK/shim、不改 U 盘/NVRAM、不接触
-GPU/固件/MMIO、不联网；只读输入并写显式指定的输出路径。构建期直接产出
-`.sbat`（OQ#18）是另一个项目；本工具是链接后/post-link 工具。
+Host-side only: no signing, no keys/MOK/shim management, no USB/NVRAM
+changes, no GPU/firmware/MMIO access, no network. It only reads the input and
+writes the explicit output path. Build-time `.sbat` production (OQ#18) is a
+separate project; this is a post-link tool.
 
-设计与立项书：[docs/native-pe-sbat-tool.md](../../docs/native-pe-sbat-tool.md)。
+Design/charter: [docs/native-pe-sbat-tool.md](../../docs/native-pe-sbat-tool.md).

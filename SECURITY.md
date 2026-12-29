@@ -1,70 +1,68 @@
-# 安全政策 / Security Policy
+# Security Policy
 
-> English version: [SECURITY.en.md](SECURITY.en.md)
+> Chinese version: [SECURITY.zh.md](SECURITY.zh.md)
 
-## 支持的版本 / Supported Versions
+## Supported Versions
 
-本项目只为最新发布版与 `main` 分支提供安全修复，不为历史版本回移植。
+Security fixes target the latest release and the `main` branch only. There are no backports to older versions.
 
-We only provide security fixes for the latest release and `main`; no backports to older versions.
+## How to Report a Vulnerability
 
-## 如何报告漏洞 / How to Report a Vulnerability
+**Please do not report security issues in public issues.**
 
-**请勿用公开 issue 报告安全问题。**
+Use GitHub private vulnerability reporting: the repository's **Security** tab → **Report a vulnerability**, or go directly to <https://github.com/physicsdolphin/nv-uefi-unlocker/security/advisories/new>.
 
-请使用 GitHub 私密漏洞报告：仓库 **Security** 标签页 → **Report a vulnerability**，直达链接：<https://github.com/physicsdolphin/nv-uefi-unlocker/security/advisories/new>。
+When reporting, please include:
 
-报告中请尽量包含：
+- The affected component (see the scope table below) and tool version / commit;
+- Reproduction conditions, including the hardware platform (GPU model, motherboard, boot method);
+- The observed behavior versus the expected behavior;
+- Verifiable evidence (readback records, log excerpts).
 
-- 受影响的组件（见下方范围表）与工具版本 / commit；
-- 复现条件，含硬件平台（GPU 型号、主板、引导方式）；
-- 你观察到的实际行为与预期行为的差异；
-- 可核验的证据（读回记录、日志摘录）。
+Please do **not** attach NVIDIA firmware files to the report (this project does not host any firmware assets, by policy).
 
-请**不要**在报告中附上 NVIDIA 固件文件本身（本项目按纪律不托管任何固件资产）。
+### Response Expectations
 
-### 响应预期 / Response Expectations
+This project is maintained part-time, outside of full-time work; **there is no fixed response SLA**:
 
-本项目由维护者利用业余时间维护，**无法承诺固定的响应时限**：
+- Reports are acknowledged as soon as practical, typically within one to two weeks together with an initial assessment (impact, severity, remediation plan);
+- Fix cadence depends on severity and real-life bandwidth; high-severity issues take priority;
+- Disclosure is coordinated with the reporter before a fix ships; coordinated disclosure is the default;
+- The reporter is credited after the fixed release ships (anonymously upon request).
 
-- 会尽快确认收到报告，通常在一到两周内给出初步评估（影响面、严重度、修复计划）；
-- 修复节奏取决于严重度与实际带宽，高危问题优先；
-- 修复发布前与报告者协调披露节奏，默认采用协调披露；
-- 修复版本发布后致谢报告者（可按你的要求匿名）。
+If you have not heard back within about two weeks, please follow up on the same private report thread — it usually just means a notification was missed.
 
-若两周内未收到任何回复，请在原私密报告中跟进提醒——这通常只是通知被漏掉了。
+## Scope
 
-## 范围 / Scope
+The following are treated as security vulnerabilities: issues that **can lead to unintended GPU/memory write paths, supply-chain substitution, local privilege escalation, or bypassing the safety gates**:
 
-以下组件中，**可导致非预期 GPU/内存写路径、供应链替换、本地提权或绕过安全门控**的问题属于安全漏洞：
-
-| 组件 | 范围 |
+| Component | Scope |
 |---|---|
-| `loader/` EFI 应用 | BAR0 / PCI 配置空间写路径、FLR 处理、DMA 缓冲生命周期、链式加载、`tx` 门控有效性（默认构建是否真的零写） |
-| `assets/` 资产管线 | 钉版输入的 SHA-256 校验是否可被绕过、解压/抽取的越界与路径逃逸、载荷生成完整性 |
-| `tools/ssdiag` | 内嵌 `pmxdrv.sys` 的加载面（服务创建/驱动卸载）、BAR0 访问边界、用后清理是否可被绕过 |
-| `release/` 打包脚本 | `make-usbroot.*` / `make-provenance.ps1` 的命令注入、路径逃逸、校验短路 |
+| `loader/` EFI application | BAR0 / PCI config-space write paths, FLR handling, DMA buffer lifetime, chainloading, effectiveness of the `tx` gate (is the default build truly zero-write) |
+| `assets/` pipeline | Whether the pinned-input SHA-256 verification can be bypassed, out-of-bounds and path-escape in extraction, payload generation integrity |
+| `tools/ssdiag` | The embedded `pmxdrv.sys` load surface (service creation / driver unload), BAR0 access boundaries, whether post-run cleanup can be subverted |
+| `release/` packaging scripts | Command injection, path escape, or verification short-circuits in `make-usbroot.*` / `make-provenance.ps1` |
 
-### 不在范围内 / Out of Scope
+### Out of Scope
 
-- **NVIDIA VBIOS / GSP 固件自身的漏洞**：请向 NVIDIA PSIRT 报告。本项目研究解锁机制，不复刻或验证厂商固件缺陷。
-- **使用副作用**（黑屏、STOP、驱动异常、硬件风险）：见 [FAQ 恢复手册](docs/faq.md#recovery)与[安全约束和实现边界](docs/faq.md#safety)。这类问题请走[故障报告模板](.github/ISSUE_TEMPLATE/01-bug-report.yml)，不走本渠道。
-- **兼容性问题与性能回退**：见[兼容性矩阵](docs/compatibility.md)，走故障模板。
-- 需要**物理接触**、需要**已开启 Secure Boot 且未导入自签证书**的引导链、或依赖**非原厂刷写固件**的攻击场景——本工具的威胁模型假设操作者对本机有完全控制权。
+- **Vulnerabilities in NVIDIA VBIOS / GSP firmware themselves**: report those to NVIDIA PSIRT. This project studies unlock mechanisms; it does not reproduce or verify vendor firmware defects.
+- **Usage side effects** (black screen, STOP, driver faults, hardware risk): see the [recovery manual](docs/faq.md#recovery) and the [safety notes](docs/faq.md#safety) in the FAQ. Use the [bug report template](.github/ISSUE_TEMPLATE/01-bug-report.yml) for these, not this channel.
+- **Compatibility issues and performance regressions**: see the [compatibility matrix](docs/compatibility.md); use the bug report template.
+- Attack scenarios requiring **physical access**, a boot chain with **Secure Boot enabled without an enrolled self-signed certificate**, or **non-stock flashed firmware** — the threat model assumes the operator already has full control of the machine.
 
-## 安全设计声明 / Security Design Notes
+## Security Design Notes
 
-本项目的写路径纪律（安全宪法，[AGENTS.md §1](AGENTS.md)）与本政策的判定直接相关：
+The project's write-path discipline (the safety constitution, [AGENTS.md §1](AGENTS.md)) is directly relevant to what this policy covers:
 
-1. **读回是唯一成功判据**——任何写操作必须读回验证；状态码、返回值、提示输出都不构成执行证明。
-2. **写操作分级门控**——默认构建（不开 `tx` feature）零写；含固件点火的事务需要显式构建与硬件所有者确认。
-3. **只读链式加载**——不覆写 ESP 任何文件，不改 NVRAM BootOrder、不添加常驻启动项，只从一次性启动菜单进入（默认 U 盘；可选持久化安装到内置盘非引导 FAT32 数据分区，仍不写系统 ESP、不改 NVRAM，只从固件一次性启动菜单选择该卷）。
-4. **供应链钉版**——NVIDIA 固件从钉 SHA-256 的官方输入本地再生，不分发、不入 git；hash 不符即硬失败，不得换用其他版本。
+1. **Readback is the only success criterion** — every write must be verified by readback; status codes, return values, and console output do not constitute proof of execution.
+2. **Write operations are tier-gated** — the default build (no `tx` feature) performs zero writes; transactions that ignite firmware require an explicit build and the hardware owner's confirmation.
+3. **Read-only chainloading** — no ESP file is ever overwritten, no NVRAM BootOrder is changed, and no persistent boot entry is created; entry is one-shot from the firmware boot menu (USB stick by default; an optional persistent install to an internal non-boot FAT32 data partition still leaves the system ESP and NVRAM untouched and is booted only through the firmware's one-time boot menu).
+4. **Pinned supply chain** — NVIDIA firmware is locally regenerated from official inputs with pinned SHA-256 hashes; it is never redistributed or committed; a hash mismatch is a hard failure and never falls back to another version.
 
-如果你发现某条纪律可以被绕过（例如资产 hash 校验失效、`tx` 门控外出现写路径、ssdiag 驱动清理可被劫持），**这正是本政策定义的安全问题**，优先走私密报告。
+If you find that any of these rules can be bypassed (e.g. asset hash verification defeated, a write path reachable without the `tx` gate, ssdiag driver cleanup hijackable), **that is precisely a security vulnerability under this policy** — please use the private reporting channel.
 
-## 相关文档 / Related Documents
+## Related Documents
 
-- [LICENSE](LICENSE)（GPL-2.0-only）与 README 中的版权边界声明
-- [docs/faq.md](docs/faq.md)（恢复手册与安全边界）
-- [AGENTS.md](AGENTS.md)（开发门控与实验纪律）/ [AGENTS.deploy.md](AGENTS.deploy.md)（部署流程）
+- [LICENSE](LICENSE) (GPL-2.0-only) and the copyright boundary statement in the [README](README.md)
+- [docs/faq.en.md](docs/faq.md) (recovery manual and safety notes)
+- [AGENTS.md](AGENTS.md) (development gating and experiment discipline) / [AGENTS.deploy.md](AGENTS.deploy.md) (deployment workflow)

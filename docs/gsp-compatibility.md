@@ -1,76 +1,120 @@
-# GSP 兼容性：砸门的工牌，不挑版本（2026-11-08 实测定谳）
+# GSP compatibility: the badge that smashes the gate - versions do not matter (measured, 2026-11-08)
 
-> 结论先行：**解锁对 GSP 固件的版本、尺寸、出处全部不敏感**——GSP 在本管线里只是
-> "砸开 FEAT 门用的工牌"（payload 模式下 booter 对镜像自身的验签在 ROP 触发前根本
-> 不会执行）。TU106/Z170-A 台架实测 **525→621 全谱系五版本全解锁**；唯二边界是
-> **容器格式代际**（pre-52x）与 **fwimage↔fwsignature 成对约束**。
+> TL;DR: **the unlock is insensitive to the GSP firmware's version, size and
+> provenance** - in this pipeline the GSP image is just "the badge that
+> smashes the FEAT gate open" (in payload mode the booter's own verification
+> of the image never runs before the ROP fires). The full 525→621 spectrum -
+> five same-format GSPs - unlocked end-to-end on the TU106/Z170-A bench. The
+> only two hard boundaries are **container-format generation** (pre-52x) and
+> the **fwimage↔fwsignature pairing**.
 
-## 一、机制：为什么 GSP 不挑版本
+## Default behavior since v2.1.11
 
-解锁事务对 GSP 镜像的全部依赖面是三个纯函数（sim `gsp_version_swap.rs`，6 个单元测试全绿）：
+`make-usbroot` now prefers the **locally installed NVIDIA driver's own GSP**
+("badge mode") and falls back to downloads only when no local store exists:
+auto = local DriverStore/firmware → Arch Linux Archive → first-party `.run` →
+CachyOS v3 → CachyOS v4. Windows: `DriverStore\FileRepository\nv*inf_amd64_*\gsp_*.bin`
+(newest `DriverVer` wins); Linux: `/usr/lib|/lib|/run/current-system` firmware,
+`sort -V`. Badge mode **waives the version pin** - the waiver is exactly the
+measured matrix below - and the local driver is the handoff target's own
+firmware, which is the most correct GSP to map. Pin a single route with
+`-UtilsSource/--utils-source local|arch|run|cachyos|cachyos4`; the hash gate
+inside the download routes is unchanged, and the pinned 610.43.03 remains the
+reproducibility anchor for everything that is downloaded (constitution 6).
+A stick built in badge mode carries the host driver's own GSP - the
+`fwimage_*.bin loaded N bytes` line in `loader.log` is its size fingerprint;
+bit-exact stick reconstruction (evidence-as-commits) should take a download
+route and keep the pinned file in `inputs/`.
 
-1. `layout_from_registers`——只吃 **image_size**；
-2. `radix::build`——内容无关的页表映射；
-3. WprMeta `image_bytes` 字段——还是只存尺寸。
+There is deliberately **no "GSP version" download selector**: full
+compatibility means the option has no functional payoff and would imply a
+support matrix that does not need to exist. Non-pinned GSP goes through
+badge mode or the offline drop-in (both sanctioned paths).
 
-payload 模式下 WprMeta 的 signature DMA 指向 V67 载荷，booter 的签名拷贝越界即
-ROP 触发——**对 GSP 镜像自身的任何校验都在那之后**，而那时门已经开了。镜像在解锁
-窗口内的全部角色 = radix 载荷 + WPR2 占位。
+## Why the GSP does not care about versions
 
-真正版本咬合的三件套全不来自 nvidia-utils：**booter**（kernel-source BINDATA）、
-**GspRmBoot BL**（同源）、**FWSEC**（VBIOS 内置）——它们与 GSP 版本解耦
-（`driver-version-unlock-coupling` 结论的镜像侧推论）。
+The transaction's entire dependency surface on the image is three pure
+functions (sim `gsp_version_swap.rs`, 6 unit tests green):
 
-## 二、实测矩阵（TU106 / Z170-A，2026-11-08）
+1. `layout_from_registers` - consumes the **image size**;
+2. `radix::build` - content-agnostic page-table mapping;
+3. the WprMeta `image_bytes` field - again, just the size.
 
-**作用域铁律：全部实测都在图灵谱系（`gsp_tu10x`）上**。GSP 按 GPU 世代分发
-（图灵=`gsp_tu10x.bin`；Ampere/Ada=`gsp_ga10x.bin`，Ada 用其中
-`.fwsignature_ad10x` 签名段）——**跨代使用不在本结论范围内，也不应尝试**：
-40 系（AD10x）的兼容下限 = **40 系起家的最早那版 GSP**（Ada 发布驱动世代，
-Windows 522.27 / Linux 525.60.11，需验证其 `fwsignature_ad10x` 在位），
-且 Ada 谱系的版本自由需要自己的台架轮次（机制同源，未实测不外推）。
+In payload mode the WprMeta signature DMA aims at the V67 blob, and the
+booter's signature copy overflows into the ROP - **any verification of the
+GSP image itself only comes after that**, by which time the gate is open.
+Inside the unlock window the image's entire role is radix payload + WPR2
+placeholder.
 
-| GSP 版本 | fwimage_tu10x | 大小 | loader | 结果 |
+The three pieces that genuinely bind to versions do not come from the
+nvidia-utils package: the **booter** (kernel-source BINDATA), the **GspRmBoot
+BL** (same source) and **FWSEC** (built into the VBIOS).
+
+## Measured matrix (TU106 / Z170-A, 2026-11-08)
+
+**Scope rule: every measurement is the Turing lineage (`gsp_tu10x`).** GSP is
+distributed per GPU generation (Turing = `gsp_tu10x.bin`; Ampere/Ada =
+`gsp_ga10x.bin`, with Ada consuming its `.fwsignature_ad10x` signature
+section) - **cross-generation use is out of scope and should not be
+attempted**: a 40-series (AD10x) card's compatibility floor is the earliest
+Ada-launch GSP (Windows 522.27 / Linux 525.60.11 era - verify its
+`fwsignature_ad10x` is present), and the Ada lineage's version freedom needs
+its own bench rounds (same mechanism, unmeasured - do not extrapolate).
+
+| GSP version | fwimage_tu10x | size | loader | result |
 |---|---|---|---|---|
-| 525.60.11 | 0x2359FE0 | 37,068,768 B | main(修复后) | ✅ 全链 unlock |
-| 560.35.03 | — | 26,250,912 B | v2.1.10 | ✅ 全链 unlock |
-| 610.43.03（钉定 stock） | — | 29,339,080 B | v2.1.10 | ✅ 全链 unlock |
-| 615.78.08 | 0x15D3DC8 | 22,887,880 B | v2.1.10 | ✅ 全链 unlock |
-| 621.01（Windows 驱动仓库） | 0xFE6DD8 | 16,674,264 B | main(修复后) | ✅ 全链 unlock |
+| 525.60.11 | 0x2359FE0 | 37,068,768 B | main (post-fix) | ✅ full unlock |
+| 560.35.03 | - | 26,250,912 B | v2.1.10 | ✅ full unlock |
+| 610.43.03 (pinned stock) | - | 29,339,080 B | v2.1.10 | ✅ full unlock |
+| 615.78.08 | 0x15D3DC8 | 22,887,880 B | v2.1.10 | ✅ full unlock |
+| 621.01 (Windows driver store) | 0xFE6DD8 | 16,674,264 B | main (post-fix) | ✅ full unlock |
 
-尺寸跨度 **16.7–37.1 MB（2.2×）**（图灵谱系内），全部 layout 吸收、radix 字节精确、
-`HANDOFF-OUT tu10x:unlock=true`、selector 0x88888888/0x8 落盘、READOUT_1=0x0 全速。
-证据：`docs/evidence/z170a-tu106-logcommit/`（525/621 两份完整 unlock log）。
+A 2.2x size span within the Turing lineage, all absorbed by the layout, with
+byte-exact radix mapping, `HANDOFF-OUT tu10x:unlock=true`, selectors
+0x88888888/0x8 landed and READOUT_1 = 0x0 (full speed). Evidence:
+`docs/evidence/z170a-tu106-logcommit/` (complete unlock logs for 525 and
+621). Both loaders (v2.1.10 and post-fix main) cross versions green - the
+loader does not couple to the GSP version either.
 
-两种 loader（v2.1.10 与 main 修复后）各自跨版本全绿——loader 与 GSP 版本亦无耦合。
+## Boundary one: container-format generation (510-520 cannot be packaged)
 
-## 三、边界一：容器格式代际（510–520 不可打包）
+- The `gsp.bin` of **510.39.01 / 515.x / 520.56.06** is a single
+  multi-generation RISC-V ELF: `.tu10x_resid` / `.ga10x_resid` /
+  `.ga100_resid` resident sections + `.acl` + `.manifest` - **no `.fwimage`,
+  no `.fwsignature_*` sections**. The split per-family signed container
+  starts at **525.60.11**. This is a structural cliff, not a version
+  distance: the pipeline (and the booter's WprMeta/radix consumer surface)
+  takes an `.fwimage` span as input, which the 510-520 containers cannot
+  produce.
+- The makeself shell changed with it: 510-535 payloads are xz (magic
+  `fd377a58`), 55x+ are zstd (`28b52ffd`) - firmware extraction needs both.
 
-- **510.39.01 / 515.x / 520.56.06** 的 `gsp.bin` 是**单一多代 RISC-V ELF**：
-  `.tu10x_resid` / `.ga10x_resid` / `.ga100_resid` 驻留段 + `.acl` + `.manifest`，
-  **没有 `.fwimage`、没有 `.fwsignature_*` 段**——分代签名容器从 **525.60.11** 起
-  才存在。这是**结构断崖**，不是版本远近问题：现管线（以及 booter 的 WprMeta/radix
-  消费面）以 `.fwimage` span 为输入，510-520 容器无法产出该输入。
-- makeself 壳同步换代：510–535 载荷为 xz（魔数 `fd377a58`），55x+ 为 zstd
-  （`28b52ffd`）——抽固件脚本需双格式支持。
+## Boundary two: fwimage↔fwsignature must be paired
 
-## 四、边界二：fwimage↔fwsignature 必须成对
+The signature section and the image come from the same container (the
+signature covers that image's build). When swapping versions, swap BOTH;
+stock/diagnostic mode (no V67) and the payload path's pre-FLR signature
+restore both depend on the pairing. Rolling containers are paired by
+construction; hand-assembling is not allowed.
 
-签名段与镜像出自同一容器（签名覆盖该镜像的构建）。换版本时**两件必须同换**；
-stock/诊断模式（无 V67）与 payload 模式 FLR 前的签名复原都依赖这个配对。
-滚动容器天然成对，手动拼装不允许。
+## What this means for the pipeline and users
 
-## 五、默认行为（v2.1.11 起）与对用户的含义
+- The download routes keep the pinned 610.43.03 (reproducibility,
+  constitution 6); the compatibility finding is knowledge, not a config knob.
+- If the download sources die again: **any 525-621 `gsp_tu10x.bin` works as
+  an offline substitute** - extract the paired `.fwimage` +
+  `.fwsignature_tu10x` into `inputs/` or the stick root (no runtime hash
+  pin; only the size window is checked). The Windows driver store
+  (`DriverStore\FileRepository\nv_dispi.inf_*\gsp_tu10x.bin`) is a sanctioned
+  source - this machine's 621.01 was extracted exactly that way.
+- No "GSP version" download selector: full compatibility means the option
+  has no functional payoff; non-pinned GSP goes through badge mode or the
+  offline drop-in (both sanctioned).
 
-- **默认 = 本地驱动 GSP 优先（badge 模式）**：`make-usbroot` 的 auto 链首选本机已装驱动的 DriverStore/firmware 目录（Windows `DriverStore\FileRepository
-v*inf_amd64_*\gsp_*.bin`，按 `DriverVer` 取最新；Linux `/usr/lib|/lib|/run/current-system` firmware `sort -V`），找不到才回退下载链（Arch 归档 → 第一方 .run → CachyOS v3 → v4）。badge 模式**豁免版本钉定**——豁免的依据就是本文件的实测矩阵（525–621 全绿），且本地驱动即交棒对象自带的固件，语义上是最正确的选择。`-UtilsSource/--utils-source local` 可单独钉定该路；`arch|run|cachyos|cachyos4` 钉定某一下载通道（下载通道内部哈希闸不变）。
-- **可复现性边界如实陈述**：钉定 610.43.03（宪法 6）仍约束全部**下载**通道；badge 模式产出的 stick 携带的是本机驱动自带的 GSP（loader.log 的 `fwimage_*.bin loaded N bytes` 行即其尺寸指纹）。需要逐位可重建 stick 的场合（evidence-as-commits）应显式走下载通道并保留 `inputs/` 里的钉定文件。
-- 下载源若再死：**任何 525–621 的 `gsp_tu10x.bin` 都能当离线替代**——抽 `.fwimage`+`.fwsignature_tu10x` 成对放 `inputs/`/根目录即可（运行时无 hash 钉，只查尺寸窗口）。
-- 不提供"GSP 版本选择"下载参数：全兼容意味着选项没有功能收益，反而制造一个需要逐组合验证的虚假支持矩阵；非钉版 GSP 走 badge 模式或离线投放（均为官方路径）。
+## Evidence and reproduction
 
-## 六、证据与复现
-
-- sim：`sim/src/gsp_version_swap.rs`（6 测试）；真机 log：
-  `docs/evidence/z170a-tu106-logcommit/`（62101/525 两份完整 unlock log）。
-- 抽取配方：`gsp-swap` kit README（U 盘根目录），.run 双格式壳解析
-  （skip=行号 + xz/zstd 魔数判别）。
+- sim: `sim/src/gsp_version_swap.rs` (6 tests); real-machine logs:
+  `docs/evidence/z170a-tu106-logcommit/` (complete unlock logs for 621 and
+  525).
+- Extraction recipe: the `gsp-swap` kit README (stick root); dual-format
+  .run shell parsing (skip= line number + xz/zstd magic discrimination).

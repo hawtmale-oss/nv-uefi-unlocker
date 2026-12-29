@@ -1,81 +1,81 @@
-# 贡献者公约行为准则 / Contributor Covenant Code of Conduct
+# Contributor Covenant Code of Conduct
 
-> English version: [CODE_OF_CONDUCT.en.md](CODE_OF_CONDUCT.en.md)
+> Chinese version: [CODE_OF_CONDUCT.zh.md](CODE_OF_CONDUCT.zh.md)
 
-## 承诺 / Our Pledge
+## Our Pledge
 
-作为成员、作者、维护者，我们承诺让每个人参与本社区的体验不受骚扰，无论其年龄、体型、可见或不可见的残障、族裔、性征、性别表达、经验水平、教育程度、社会经济地位、国籍、个人外表、种族、宗教，或性倾向与性别认同。
+We as members, contributors, and leaders pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, religion, or sexual identity and orientation.
 
-我们承诺以有助于开放、欢迎、多元、包容和健康社区的方式行事和互动。
+We pledge to act and interact in ways that contribute to an open, welcoming, diverse, inclusive, and healthy community.
 
-## 标准 / Our Standards
+## Our Standards
 
-为营造开放的环境，贡献者应做到：
+Examples of behavior that contributes to a positive environment for our community include:
 
-* 对他人及观点表达善意
-* 尊重不同的意见、观点与经验
-* 给予并从容接受建设性反馈
-* 接受自己的错误并向受影响的人道歉，从中吸取教训
-* 聚焦于对本社区整体最有利的事项，而不只是个人
+* Demonstrating empathy and kindness toward other people
+* Being respectful of differing opinions, viewpoints, and experiences
+* Giving and gracefully accepting constructive feedback
+* Accepting responsibility and apologizing to those affected by our mistakes, and learning from the experience
+* Focusing on what is best not just for us as individuals, but for the overall community
 
-不可接受的行为示例：
+Examples of unacceptable behavior include:
 
-* 使用带有性含义的语言、意象，以及任何形式的性关注或性骚扰
-* 嘲讽、侮辱性评论，以及人身或政治攻击
-* 公开或非公开的骚扰
-* 未经明确许可发布他人的隐私信息（如通讯地址）
-* 在专业场合下可被合理认定为不当的其他行为
+* The use of sexualized language or imagery, and sexual attention or advances of any kind
+* Trolling, insulting or derogatory comments, and personal or political attacks
+* Public or private harassment
+* Publishing others' private information, such as a physical or email address, without their explicit permission
+* Other conduct which could reasonably be considered inappropriate in a professional setting
 
-## 责任 / Enforcement Responsibilities
+## Enforcement Responsibilities
 
-社区维护者负责澄清和落实可接受行为的边界，并对认定不当的行为采取适当、公平的纠正措施。
+Community leaders are responsible for clarifying and enforcing our standards of acceptable behavior and will take appropriate and fair corrective action in response to any behavior that they deem inappropriate, threatening, offensive, or harmful.
 
-社区维护者有权删除、编辑或拒绝与本行为准则不符的评论、提交、代码、wiki 编辑、issue 及其他贡献，并在适当时说明处置理由。
+Community leaders have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned to this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
 
-## 适用范围 / Scope
+## Scope
 
-本行为准则适用于所有社区空间（issue、PR、Discussions 等线上场合），以及当某人正式代表本社区在公开场合发言时。
+This Code of Conduct applies within all community spaces (issues, pull requests, Discussions, and other community venues), and also applies when an individual is officially representing the community in public spaces.
 
-## 监督 / Enforcement
+## Enforcement
 
-辱骂、骚扰或其他不可接受的行为可通过私密渠道举报：<https://github.com/physicsdolphin/nv-uefi-unlocker/security/advisories/new>（选择"其他"类私密报告），或私信仓库维护者。
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately at <https://github.com/physicsdolphin/nv-uefi-unlocker/security/advisories/new> (choose the "Other" private report category), or by contacting the repository maintainer directly.
 
-维护者将及时、公正地审查并调查所有举报，依情形作出其认为必要且适当的回应。维护者对举报者的隐私保密。
+All complaints will be reviewed and investigated promptly and fairly. All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 
-被认定违反本行为准则的成员，若行为并非恶意且在维护者指出后配合改正，不会受到处分；恶意或反复违规者将面临临时或永久封禁等处置。
+Community members determined to be violating this Code of Conduct in good faith, and who cooperate with correction when pointed out, will not face consequences; malicious or repeated violations will result in temporary or permanent exclusion.
 
-## 处置准则 / Enforcement Guidelines
+## Enforcement Guidelines
 
-### 1. 纠正 / Correction
+### 1. Correction
 
-**社区影响**：使用不雅语言或其他被视为不专业或不受欢迎的行为。
+**Community Impact**: Use of inappropriate language or other behavior deemed unprofessional or unwelcome in the community.
 
-**后果**：维护者发出私下书面警告，说明违规性质及为何不当，并可要求道歉。
+**Consequence**: A private, written warning from community leaders, providing clarity around the nature of the violation and an explanation of why the behavior was inappropriate. A public apology may be requested.
 
-### 2. 警告 / Warning
+### 2. Warning
 
-**社区影响**：单一事件或一系列行为构成违规。
+**Community Impact**: A violation through a single incident or series of actions.
 
-**后果**：警告并说明后续再犯的后果；指定期间内不得与相关人员互动，包括不得主动联系执行本准则的维护者。
+**Consequence**: A warning with consequences for continued behavior. No interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, for a specified period of time.
 
-### 3. 临时封禁 / Temporary Ban
+### 3. Temporary Ban
 
-**社区影响**：严重违反社区标准，包括持续不当行为。
+**Community Impact**: A serious violation of community standards, including sustained inappropriate behavior.
 
-**后果**：在指定期间内禁止与社区进行任何形式的公开互动。
+**Consequence**: A temporary ban from any sort of public interaction within the community for a specified period of time.
 
-### 4. 永久封禁 / Permanent Ban
+### 4. Permanent Ban
 
-**社区影响**：违反社区标准的行为模式，包括持续不当行为、骚扰个人或贬低某类人群。
+**Community Impact**: Demonstrating a pattern of violation of community standards, including sustained inappropriate behavior, harassment of an individual, or aggression toward or disparagement of classes of individuals.
 
-**后果**：永久禁止在社区内的任何公开互动。
+**Consequence**: A permanent ban from any sort of public interaction within the community.
 
-## 属性 / Attribution
+## Attribution
 
-本行为准则改编自 [Contributor Covenant][homepage] 2.1 版，见 <https://www.contributor-covenant.org/version/2/1/code_of_conduct.html>。
+This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 2.1, available at <https://www.contributor-covenant.org/version/2/1/code_of_conduct.html>.
 
-社区影响准则受 [Mozilla 的行为准则执行阶梯](https://github.com/mozilla/diversity)启发。
+Community Impact Guidelines were inspired by [Mozilla's code of conduct enforcement ladder](https://github.com/mozilla/diversity).
 
 [homepage]: https://www.contributor-covenant.org
 
-常见问题见 <https://www.contributor-covenant.org/faq>；译文见 <https://www.contributor-covenant.org/translations>。
+For answers to common questions about this code of conduct, see the FAQ at <https://www.contributor-covenant.org/faq/>. Translations are available at <https://www.contributor-covenant.org/translations/>.

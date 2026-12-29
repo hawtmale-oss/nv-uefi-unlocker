@@ -1,100 +1,101 @@
-# CSM 兼容：reconnect 卡死类与两条解法路径（issue [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) 谱系）
+# CSM compatibility: the reconnect-hang class and two solution paths (issue [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) lineage)
 
-[中文](csm-compat.md) | [English](csm-compat.en.md) · [致谢](credits.md) · [README](../README.md)
+[English](csm-compat.md) | [中文](csm-compat.zh.md) · [Credits](credits.md) · [README](../README.md)
 
-> 2026-11-02，branch `issue107-csm-compat`。起因：[#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)（AD103 4080S / ASUS B550-F）实证 CSM on → `RECONNECT: ConnectController (recursive=true) begin` 卡死、CSM off → 全链绿（+82~88%）；解锁写入与 FLR 存活两种模式完全一致——病灶纯在 reconnect。本文是 CSM 类的签名表、已实现的 native-GOP 显式恢复路径、实验矩阵与证据索引。（曾评估的 Driver####/bcfg 预注册形态已裁撤：动态加载已覆盖需求，无需常驻 NVRAM 项。）
+> 2026-11-02, branch `issue107-csm-compat`. Origin: [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) (AD103 4080S / ASUS B550-F) showed CSM on → hang at `RECONNECT: ConnectController (recursive=true) begin`, CSM off → whole chain green (+82–88%); the unlock writes and the FLR survival were identical in both modes — the fault sits purely in reconnect. This document is the signature table for the CSM class, the implemented explicit native-GOP recovery path, the experiment matrix and the evidence index. (The evaluated Driver####/bcfg pre-registration form was dropped: dynamic loading already covers the need, so no permanent NVRAM entry is required.)
 
-## 0. 谁需要 CSM——这个兼容补丁的受众（先读这个）
+## 0. Who needs CSM — the audience of this compatibility patch (read this first)
 
-**我们仍然强烈建议绝大多数用户关闭 CSM、使用纯 UEFI**——本仓库的全部默认路径、性能验证与显示稳定性都以 CSM off 为基准。CSM off 能一次消掉本家族的全部症状（reconnect 卡死、交棒后 Code 12、显示路由漂移），没有理由为了本工具打开它。
+**We still strongly recommend that the vast majority of users turn CSM off and run pure UEFI** — every default path, performance validation and display-stability result in this repository is based on CSM off. CSM off removes this whole family of symptoms in one move (reconnect hang, Code 12 after handoff, display-routing drift); there is no reason to turn it on for this tool.
 
-但 CSM on 有一批**真实存在、无法简单弃用**的受众，他们的机器上 CSM 不是可选项：
+But CSM on has a set of **real users who cannot simply drop it**; on their machines CSM is not optional:
 
-1. **依赖 legacy-only OPROM 的老设备**：部分老阵列卡/采集卡/专业卡只带 legacy x86 ROM，纯 UEFI 下固件根本不执行其 OPROM，设备无法在预引导阶段使用（RAID 卡引导卷、老卡自检画面等场景）；
-2. **亮机卡没有 UEFI GOP**：使用魔改CMP矿卡搭配老亮机卡使用的性价比用户（GT 210/Quadro NVS 早期/GT 610 之前世代/AMD HD7XXX甚至更早）VBIOS 里**没有 EFI 驱动可以提取**——本工具的 native-GOP 兼容路径与 ReBAR/引导都无从谈起，这类卡在纯 UEFI 下甚至可能点不亮；
-3. **VBIOS 容量太小插不进 GOP**：一些老卡 VBIOS 总共只有 64 KB 且已满，UEFI GOP 模块（~130 KB 压缩前）物理上放不进去——"刷个带 GOP 的 VBIOS"对它们不是选项；
-4. 传统引导的系统盘 / 老企业平台（部分 OEM 锁死 CSM 行为）。
+1. **Old devices that depend on legacy-only OPROMs**: some old RAID cards, capture cards and professional cards carry only a legacy x86 ROM, and under pure UEFI the firmware never executes their OPROM, so the device is unusable pre-boot (RAID-card boot volumes, old-card POST screens, etc.);
+2. **Companion display cards with no UEFI GOP**: value-minded users running modded CMP mining cards next to an old display card (GT 210 / early Quadro NVS / pre-GT 610 generations / AMD HD7XXX and older) — their VBIOS has **no EFI driver to extract**, so this tool's native-GOP compatibility path, ReBAR and chaining all have nothing to work with, and under pure UEFI such cards may not even light up;
+3. **VBIOS too small to hold a GOP**: some old cards have a 64 KB VBIOS that is already full, and a UEFI GOP module (~130 KB before compression) physically does not fit — "just flash a VBIOS with a GOP" is not an option for them;
+4. Systems booting from a legacy disk / old enterprise platforms (some OEMs hard-lock CSM behavior).
 
-这些人**同样有解锁需求**（矿卡/老卡恰是钳制重灾区），而他们的 CSM-on 环境正是 reconnect 卡死族（[#106](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/106)/[#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)/[#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133)/[#134](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/134)/[#157](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/157)）的暴露面——所以这个兼容补丁不是给"懒得关 CSM"的人准备的便利，是给**没有关闭选项**的机器准备的。如果你不确定自己是否属于上述场景：**先关 CSM 试，通了就别开回来**。
+These users **need the unlock just as much** (mining and old cards are exactly where the clamps hit hardest), and their CSM-on environments are precisely the exposure surface of the reconnect-hang family ([#106](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/106)/[#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)/[#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133)/[#134](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/134)/[#157](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/157)) — so this compatibility patch is not a convenience for people who "could not be bothered to turn CSM off"; it is for machines that **have no switch**. If you are unsure whether you belong to any of the cases above: **try CSM off first, and once it works do not turn it back on**.
 
-**2026-11-04 起 native-GOP 已是默认行为**（维护者裁定，四轮 Z170 本机验证 + [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)/[#128](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/128) 两台真机字段记录；**方法由 #107 报告者 [seti9585](https://github.com/seti9585) 贡献**，见 [credits](credits.md)）：本卡影子 ROM 原厂 GOP 重建 console 取代 firmware `ConnectController` 重连。设计公理 = **错误重连不如不连，console 怎么起来的就怎么继续**——原厂驱动从原厂 ROM 重建，任何失败（提取/解压/绑定/child 校验）都保持 boot 时的原样、交给 bootmgfw 自建，**永不回落到会卡死的 ConnectController**。风险不对称论证：CSM 板上旧默认的最坏情况是硬挂死必须断电，native-GOP 的最坏情况是冻帧到 Windows 接管（四轮全数进 Windows）；已知失败形态只有"混合接屏下 child 安装不确定"（CSM 模块抢 console 所致，两轮相反结局），优雅回落两头接住。退出阀 = U 盘根 `\tx-no-reconnect.txt` 或 tx.ini `reconnect = off`（暗交棒：跳过重建、由 bootmgfw 自建 console）；`\tx-native-gop.txt` 保留为可选 GOP 模块 pin。旧 legacy 递归重连路径（`reconnect_all`）及其 marker 三件套（`\tx-reconnect-legacy.txt`、`\tx-reconnect-nonrecursive.txt`、`\no-reconnect.txt`）已于 2026-11-25 整体退役，marker 不再有效。失败形态若出现 **StartImage 内部挂死**（非 verify 失败）则撤回默认化——这是唯一担心的失败面。
+**Since 2026-11-04 native-GOP is the default behavior** (maintainer ruling; four bench rounds on the local Z170 plus field records from two machines, [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)/[#128](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/128); **the method was contributed by the #107 reporter [seti9585](https://github.com/seti9585)**, see [credits](credits.md)): rebuilding the console from the card's own stock GOP in its shadowed ROM replaces the firmware `ConnectController` reconnect. Design axiom = **a wrong reconnect is worse than none — however the console came up, that is how it continues**: the stock driver is rebuilt from the stock ROM, any failure (extraction / decompression / binding / child verification) leaves the boot-time state untouched and lets bootmgfw self-establish, and it **never falls back to the ConnectController that hangs**. Risk asymmetry argument: on a CSM board the old default's worst case is a hard hang that forces a power cycle, while native-GOP's worst case is a frozen frame until Windows takes over (all four rounds reached Windows); the only known failure shape is "child installation is non-deterministic under mixed display wiring" (caused by the CSM module grabbing the console; two rounds ended differently), and the graceful fall-through catches both ends. Opt-out valve = `\tx-no-reconnect.txt` at the stick root or tx.ini `reconnect = off` (dark handoff: skips the rebuild and lets bootmgfw self-establish the console); `\tx-native-gop.txt` remains as an optional GOP-module pin. The old legacy recursive-reconnect path (`reconnect_all`) and its marker trio (`\tx-reconnect-legacy.txt`, `\tx-reconnect-nonrecursive.txt`, `\no-reconnect.txt`) were removed wholesale on 2026-11-25 and the markers are inert. If the failure shape **hang inside StartImage** (not a verify failure) ever shows up, the defaulting gets reverted — that is the only failure surface we worry about.
 
-## 1. 病理签名
+## 1. Pathology signature
 
-| 观察点 | CSM on | CSM off |
+| Observation point | CSM on | CSM off |
 |---|---|---|
-| 选择器写入/FLR 存活 | 正常 | 正常 |
-| `RECONNECT: ConnectController begin` 之后 | 无后续行（卡死在固件 ConnectController 内部，嫌疑 = 重新选中已停掉的 BiosVideo binding） | `ok (recursive=true)` |
-| 日志盲区（[#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) 报告者指出） | v2.1.8 的 RECONNECT 行先 flush 再进 console 镜像，分不清 ConnectController 内部挂死 vs console 输出挂死，也不知道选了哪个显示驱动 | — |
+| Selector writes / FLR survival | normal | normal |
+| After `RECONNECT: ConnectController begin` | no further lines (hang inside the firmware ConnectController; suspicion = re-selecting the already-stopped BiosVideo binding) | `ok (recursive=true)` |
+| Log blind spot (raised by the [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) reporter) | v2.1.8 flushed the RECONNECT line before entering the console mirror, so a hang inside ConnectController could not be told apart from a hung console output, nor could one see which display driver got selected | — |
 
-**v2.1.9 起的盲区修复**：`DIAG *-OPENERS` 行现在携带驱动镜像 base+size 指纹（`tx_detach.rs::log_openers`），detach 前/重连后都能看出是 BiosVideo 还是 vendor GOP 在管 GPU。
+**Blind-spot fix since v2.1.9**: the `DIAG *-OPENERS` lines now carry driver-image base+size fingerprints (`tx_detach.rs::log_openers`), so both before detach and after reconnect one can see whether BiosVideo or a vendor GOP owns the GPU.
 
-**同一次重建送走的另外三种失败形态**（现场记录，不在本文矩阵内）。三者同一机制：强制的 `DisconnectController`/`ConnectController` 返回时把显示引擎留在 FLR 后的状态、没有重跑链路训练与模式设置，系统接过一条半死的管线。
+**Three further failure shapes the same rebuild retires** (field records; not part of this document's matrix). All share the mechanism: the forced `DisconnectController`/`ConnectController` returns with the display engine left in its post-FLR state and no link training or mode set, so the OS inherits a half-dead pipeline.
 
-(a) **多屏 / 特定输出口**：解锁后在本卡的特定接口或多于一个显示器上引导黑屏、其后的 Windows 会话也是坏的——[#105](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/105)，重建在同一批布局上（三屏、非主口单屏、热插拔）全部消除。
+(a) **Multi-head / specific outputs**: after an unlock, a black screen during boot with a broken Windows session behind it on particular connectors or on more than one display — [#105](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/105), closed by the rebuild on the same layouts (three heads, single head on a non-primary port, hot-plug).
 
-(b) **笔记本内屏亮度（DDC-CI）**：解锁后内屏背光黑掉、亮度控制失灵，见于部分拯救者 SKU（一台 R7000 2024 实证，v2.1.10 修复；背光/DDC-CI 通道正走在被重连留在未训练态的这条内屏链路上）。2026-11-30 增补：暗交棒（reconnect=off）在 G614JV+4060L（MUX 直连）实测翻成 100% 亮度锁死形态——同类两形态全谱见 docs/evidence/ad107-28e0/brightness-gop-skip-OBSERVATION.md。
+(b) **Laptop internal panel brightness (DDC-CI)**: the backlight dropped out and brightness control stopped responding after an unlock on some Legion SKUs (one R7000 2024 confirmed, fixed in v2.1.10; the backlight/DDC-CI channel rides the internal link the reconnect leaves untrained). 2026-11-30 addendum: the dark handoff (reconnect=off) was measured on a G614JV+4060L (MUX direct) to flip the class into a 100%-brightness-locked shape - both forms catalogued in docs/evidence/ad107-28e0/brightness-gop-skip-OBSERVATION.md.
 
-(c) **交棒蓝屏 + 虚拟显示器**：Z370 + 2080 SUPER（TU104 `1e81`，核显开、独显单屏、Win10 GSP）在 v2.1.9 时期交棒黑屏、进 Windows 约 42 s 起 `APC_INDEX_MISMATCH` 蓝屏循环（[#55](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/55)，当时归"交棒完整性" #35/#61 谱系）——2026-11-09 维护者本机自测新版（native-GOP 默认化）：黑屏与蓝屏均不再出现，且**本机虚拟显示器（软件虚拟显示适配器）形态也被同一重建修掉**；帖内另一悬置读数（relock `0xffffffef`）经 #74/#191 确认为 known-good。本卡自己的 GOP 驱动做完整初始化（含链路训练），所以一次重建把四样都消掉。
+(c) **Handoff BSOD + virtual display**: Z370 + 2080 SUPER (TU104 `1e81`, iGPU on, single dGPU head, Win10 GSP) showed a handoff black screen and an `APC_INDEX_MISMATCH` BSOD loop starting ~42 s into Windows in the v2.1.9 era ([#55](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/55), filed back then under the "handoff integrity" #35/#61 lineage) — maintainer self-tested on the same machine with the new build (native-GOP default): both shapes gone, and **the virtual display (software virtual display adapter) form on this machine was also retired by the same rebuild**; the report's other dangling reading (relock `0xffffffef`) was confirmed known-good by #74/#191. The card's own GOP driver performs the full initialization, link training included, which is why the rebuild closes all four.
 
-范围照此限定：这些形态源于旧强制重连路径；该路径（含 `\tx-reconnect-legacy.txt`）已于 2026-11-25 退役，历史记录上退回它会复现这三种形态，当前退出阀改为 `\tx-no-reconnect.txt` / tx.ini `reconnect = off`（暗交棒跳过重建，可能呈现另外的形态如亮度锁 100%，不能视为旧路径等价物）。
+Scoped accordingly: these shapes came from the old forced-reconnect path; that path (including `\tx-reconnect-legacy.txt`) was retired on 2026-11-25 and historically opting back into it brought all three shapes back, while the current opt-out is `\tx-no-reconnect.txt` / tx.ini `reconnect = off` (dark handoff skips the rebuild and may show different shapes such as brightness locked at 100% — not an equivalent of the old path).
 
-## 2. 路径一：native-GOP 恢复（默认行为；`\tx-native-gop.txt` 可选 pin，tx 构建）
+## 2. Path one: native-GOP recovery (default; `\tx-native-gop.txt` optional pin, tx builds)
 
-reconnect 之前**显式选择**原厂 GOP 驱动，不调用会卡死的通用 ConnectController（"ConnectController priority is not an exclusion filter"——给了偏好列表也排不掉别的候选，必须显式 Start）：
+**Explicitly select** the stock GOP driver before reconnecting instead of calling the generic ConnectController that hangs ("ConnectController priority is not an exclusion filter" — a preference list still does not exclude the other candidates; you must Start explicitly):
 
-1. 取 GOP EFI 镜像：`\tx-native-gop.txt` 首行为卷上模块文件名（如 `\gop.efirom`，make-usbroot 兼容包或本卡 VBIOS dump 经 `assets extract-gop` 本地再生）；首行为空/无内容 = 用本卡 PciBus 影子 ROM（`PciIo RomImage`）。
-2. `romcore` 解析（PCIR 链 + NPDE 步进 → UEFI 13.4.2 EFI ROM 头 → PE32+ 校验）；压缩 payload（CompressionType=1，NVIDIA GOP 全系如此）交给**固件自己的 EFI_DECOMPRESS_PROTOCOL**——PciBus 处理压缩 OPROM 用的就是它，权威实现，Rust 侧保持纯解析。
-3. `LoadImage(FromBuffer)` + `StartImage`；定位**恰好一个**属于新镜像的 Driver Binding（`18A031AB-…`），对目标卡显式 `Supported()`→`Start()`。
-4. 读回验证（宪法 §1.1）：目标卡必须出现属于它的 GOP child（`path_belongs_to` 节点对齐判定）。
-5. console 恢复只在 **GOP child** 上做 `ConnectController(child, non-recursive)`——child 级连接不会触碰 PCI 级驱动，BiosVideo 无从被再次选中。
-6. VGA forwarding（pre-claim 捕获的 `0x001C` 子集）+ IO|MEM 解码经 PciIo Attributes 恢复；**BME 保持 off**（交棒形状不变）。
+1. Obtain the GOP EFI image: the first line of `\tx-native-gop.txt` is a module filename on the volume (e.g. `\gop.efirom`, from the make-usbroot compatibility pack or regenerated locally from this card's own VBIOS dump via `assets extract-gop`); an empty/absent first line = use this card's PciBus shadow ROM (`PciIo RomImage`).
+2. `romcore` parsing (PCIR chain + NPDE stepping → UEFI 13.4.2 EFI ROM header → PE32+ validation); the compressed payload (CompressionType=1, as for every NVIDIA GOP) goes to the **firmware's own EFI_DECOMPRESS_PROTOCOL** — that is also what PciBus uses for compressed OPROMs, the authoritative implementation, and the Rust side stays pure parsing.
+3. `LoadImage(FromBuffer)` + `StartImage`; locate **exactly one** Driver Binding belonging to the new image (`18A031AB-…`) and run explicit `Supported()`→`Start()` on the target card.
+4. Readback verification (constitution §1.1): a GOP child belonging to the target card must appear (node-aligned `path_belongs_to` check).
+5. Console recovery runs `ConnectController(child, non-recursive)` **on the GOP child only** — a child-level connect never touches PCI-level drivers, so BiosVideo cannot get re-selected.
+6. VGA forwarding (the `0x001C` subset captured pre-claim) + IO|MEM decoding are restored via PciIo Attributes; **BME stays off** (the handoff shape is unchanged).
 
-失败策略：任何一步失败 → 记录并交给 bootmgfw 自建 console（实证的安全落点），**永不回退到会卡死的 ConnectController**。
+Failure policy: any step failing → log it and hand the console to bootmgfw to self-establish (the proven safe landing point), **never falling back to the hanging ConnectController**.
 
-## 3. 历史实验矩阵（native-GOP 默认化之前）
+## 3. Historical experiment matrix (before native-GOP became the default)
 
-下表记录 native-GOP 恢复默认化之前的诊断序列，不是当前构建的配置指南：当前构建无需 marker 即默认 native-GOP 恢复；旧 legacy 递归重连路径及其 marker 三件套（`\tx-reconnect-legacy.txt`、`\tx-reconnect-nonrecursive.txt`、`\no-reconnect.txt`）已于 2026-11-25 整体退役（旧盘上惰性）。当前退出阀是 `\tx-no-reconnect.txt` 或 tx.ini `reconnect = off`（暗交棒，由 bootmgfw 自建 console，不等同于旧 legacy 重连）；`\tx-native-gop.txt` 仅保留为可选的 GOP 模块 pin。使用旧版本测试时仍需按对应版本的 marker 行为与优先级核对。
+The table below records the diagnostic sequence used before native-GOP recovery became the default. It is not a setup guide for current builds: native-GOP recovery is the default without a marker, and the legacy recursive-reconnect path plus its marker trio (`\tx-reconnect-legacy.txt`, `\tx-reconnect-nonrecursive.txt`, `\no-reconnect.txt`) was retired wholesale on 2026-11-25 (inert on old sticks). The current opt-out is `\tx-no-reconnect.txt` or tx.ini `reconnect = off` (dark handoff — bootmgfw self-establishes its console, not the old legacy reconnect); `\tx-native-gop.txt` remains only as an optional GOP-module pin. When testing older builds, still check marker behavior and precedence against that version.
 
-| # | 配置 | 验证什么 |
-|---|---|---|
-| 1 | CSM on + 无恢复 marker（历史默认） | 基线（预期 [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) 形状卡死） |
-| 2 | CSM on + `\tx-no-reconnect.txt`（当前对照；旧 `\no-reconnect.txt` 已于 2026-11-25 退役） | bootmgfw 能否在 CSM 下重建 console——补 Code 12 定律的 CSM 边界（[#106](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/106)/[#83](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/83) 的 no-reconnect 经验是否跨 CSM 成立） |
-| 3 | CSM on + ~~`\tx-reconnect-nonrecursive.txt`~~（已退役，2026-11-25 随 legacy 路径移除，无当前等价物） | 历史：非递归 vendor-GOP-only 绑定在 CSM 下的行为 |
-| 4 | CSM on + native-GOP 默认（可选 `\tx-native-gop.txt` pin） | **本计划主体**：显式原厂 GOP 恢复（[#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) 报告者已在自有实现上验证该思路可行）；自 2026-11-04 起已是默认行为 |
+| # | Configuration | What it validates |
+| --- | --- | --- |
+| 1 | CSM on + no recovery marker (historical default) | Baseline (expected [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)-shaped hang) |
+| 2 | CSM on + `\tx-no-reconnect.txt` (current control; the old `\no-reconnect.txt` was retired on 2026-11-25) | Whether bootmgfw can rebuild the console under CSM — closes the CSM boundary of the Code 12 law (whether the no-reconnect experience of [#106](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/106)/[#83](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/83) holds across CSM) |
+| 3 | CSM on + ~~`\tx-reconnect-nonrecursive.txt`~~ (retired 2026-11-25 with the legacy path; no current equivalent) | Historical: behavior of a non-recursive vendor-GOP-only bind under CSM |
+| 4 | CSM on + native-GOP default (optional `\tx-native-gop.txt` pin) | **Main body of this plan**: explicit stock-GOP recovery (the [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) reporter already validated the approach on their own implementation); the default since 2026-11-04 |
 
-## 3.1 实测记录（2026-11-03 更新）
+## 3.1 Field records (updated 2026-11-03)
 
-- **CSM Disabled 单变量消除 C1 已有三例**：[#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107)（B550/AD103，原报告）、[#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133)（B350M/2206，+90% 收官）、[#134](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/134) 同板族待回。**CSM off 是 C1 的第一动作**（先于任何 marker 实验）。
-- **"CSM 占用 legacy VGA" 的参照证据形态**（[#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133) 实证）：`pnputil /enum-devices /resources` 在 CSM on 时含 IO `3B0-3BB`/`3C0-3DF` + MEM `A0000-BFFFF`，CSM off 后消失、其余不变。
-- **黑屏误判警告**（[#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133) 报告者实测踩坑）：清除全部 marker 后 loader 在 CONFIRM 停 30 s 然后 `ABORT (zero GPU writes)`——黑屏下极易误读为"CSM 没起作用"。判读点：日志末行为 ABORT = 没跑事务，不是事务失败。
-- 空 marker（0 字节）自 v2.1.9 重建资产（`fc1f70ac` 起）起即为合法开关形态，无需占位字节。
+- **CSM Disabled as the single-variable elimination of C1 already has three cases**: [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) (B550/AD103, original report), [#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133) (B350M/2206, closed at +90%), with [#134](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/134) on the same board family pending. **CSM off is the first action for C1** (before any marker experiment).
+- **Reference evidence shape for "CSM occupying legacy VGA"** (observed in [#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133)): with CSM on, `pnputil /enum-devices /resources` contains IO `3B0-3BB`/`3C0-3DF` + MEM `A0000-BFFFF`; after CSM off these disappear while the rest is unchanged.
+- **Black-screen misread warning** (hit by the [#133](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/133) reporter): after clearing all markers the loader waits 30 s at CONFIRM and then prints `ABORT (zero GPU writes)` — easy to misread on a black screen as "CSM made no difference". Verdict point: an ABORT last line = the transaction never ran, not a transaction failure.
+- An empty marker (0 bytes) has been a legal switch form since the v2.1.9 asset rebuild (`fc1f70ac` onwards); no placeholder byte needed.
 
-## 3.2 TU106 本机复验（2026-11-04，Z170 + 2070，native-GOP 首轮 Turing 真机）
+## 3.2 Local TU106 re-verification (2026-11-04, Z170 + 2070, first native-GOP Turing bench round)
 
-事务全绿（unlock_persist、FLR 按设计跳过）、HANDOFF-OUT 族标注首秀正确（`tu10x:unlock=true`），native-GOP 链走到 **Start=SUCCESS** 后发现一个驱动层事实：
+The transaction was fully green (unlock_persist, FLR skipped as designed), the HANDOFF-OUT family tag debuted correctly (`tu10x:unlock=true`), and after the native-GOP chain reached **Start=SUCCESS** one driver-level fact surfaced:
 
-- **TU1xx GOP 驱动安装 child 与否并非确定性**（四轮修正）：同样的"显示器接核显"拓扑下，一轮 750 ms 三探只有核显的 GOP child（probe hex 解码 = `Acpi(PNP0A03,0)/Pci(0x2,0)/AcpiAdr`，恰为 PR13 已知的 child 形态），**另一轮 probe 0 即出现独显 child（36 B = 独显 path + AcpiAdr）→ `verified GOP child (3840x2160)` → `console rebound` → `complete (display path verified)`**——Turing native-GOP 首次端到端完整成功（证据 `evidence/tu106-native-gop-z170/loader-native-gop-success.log`）。
-- **第四轮（纯 UEFI 对照）把变量精确化：决定"child 装不装"的是谁持有 boot console**（`loader-pure-uefi-success.log`）。切回纯 UEFI 后 console 归属反转——GOP-PROBE 唯一句柄是**独显的**（36 B，`on_target=true`），dGPU 从 D3cold 入场变为 **D0 活跃入场**（SAMPLE 全可读、NV_PROM crc 正常；CSM-on 轮独显被 RTD3 停泊、SAMPLE 全 all-ones），`pre-claim attributes raw=0x300`（CSM-on 轮是 0x0——CSM 模块连 PciIo attributes 跟踪都扰乱），detach 正常清放（GOP 6→4→no handles）。native-GOP **probe 0 即中 4K** → console rebound → Windows 全程独显可见、无假死机段。结论：**CSM-on 下 CSM 模块把 boot console 抢给核显，是独显 child 安装不确定性的根源**；纯 UEFI 下确定性恢复。native-GOP 在纯 UEFI 下同样工作良好（其实际作用 = 无缝重建被 detach 的独显 console，不等 bootmgfw 重绑）——marker 非 CSM 专属。附带观察：0x823xxx FEAT 别名镜像在 CSM-on 轮可读、纯 UEFI 轮全 badf（0x4096xx 恒可读）——别名 decode 差异待查，不影响事务。
-- **定位收敛（混合形态的两种结局都已实证）**：**显示器接独显、但 CSM 把 boot console 走到核显**时（本机实测形态），native-GOP 成功后独显口的物理屏会**定在重绑帧**——bootmgfw 画的是核显 console，没人向独显口更新——直到 Windows 里独显驱动接管点亮锁屏（无 Code 12）。视觉上有一段"假死机"，属预期路径而非故障；而真正的"显示器接核显"形态下 native-GOP 失败 → bootmgfw 用核显 console，核显口**正常显示无冻结**。两种结局都不阻断进 Windows。冻帧的本质 = 重绑帧之后到 OS 接管之前，boot console 与物理输出口分离（CSM 显示路由所致），纯 UEFI 下 console 与物理口一致，无此段。
-- **休眠恢复两形态**：恢复成功时（hiberfile 被接受）驱动/资源原样，无 Code 12、独显直接可用——冷启动 Windows 重跑资源仲裁才会撞仲裁失败，Code 12 定性收窄为**纯仲裁问题**；恢复失败时 Windows 检测到 GPU 状态与 hiberfile 不符，**丢弃镜像转正常启动**（本机第四轮实测），无损失、解锁正常。休眠 + 解锁组合仍属敏感路径，推荐日常用普通关机/重启。
-- 设备管理器禁用→启用不掉解锁（OS 内自救），见 compatibility.md TU106 节。
-- Z170 的 NVRAM Windows 选项 = **HD 短格式 + FILE 节点混合形态**（`hd(partN,sig) + file:"\EFI\Microsoft\Boot\BOOTMGFW.EFI"`），短格式 resolve 按 BmExpandPartitionDevicePath 分区身份匹配——真机三连全中（diag.5 字段验证第二平台）。
+- **Whether the TU1xx GOP driver installs a child is not deterministic** (four-round correction): under the same "monitor on the iGPU" topology, one round showed after 750 ms of three probes only the iGPU's GOP child (probe hex decodes to `Acpi(PNP0A03,0)/Pci(0x2,0)/AcpiAdr`, exactly the child shape already known from PR13), while **another round showed a dGPU child at probe 0 (36 B = dGPU path + AcpiAdr) → `verified GOP child (3840x2160)` → `console rebound` → `complete (display path verified)`** — the first end-to-end complete success of native-GOP on Turing (evidence `evidence/tu106-native-gop-z170/loader-native-gop-success.log`).
+- **The fourth round (pure-UEFI control) pinned the variable precisely: who holds the boot console decides whether the child gets installed** (`loader-pure-uefi-success.log`). Back on pure UEFI the console ownership inverts — the only GOP-PROBE handle is **the dGPU's** (36 B, `on_target=true`), the dGPU enters as **D0 active instead of D3cold** (SAMPLE fully readable, NV_PROM crc normal; in the CSM-on round the dGPU sat parked by RTD3 with SAMPLE all-ones), `pre-claim attributes raw=0x300` (0x0 in the CSM-on round — the CSM module even disturbs the PciIo attributes tracking), and detach releases cleanly (GOP 6→4→no handles). native-GOP **hits at probe 0 with 4K** → console rebound → the dGPU is visible throughout Windows with no fake-freeze segment. Conclusion: **under CSM on the CSM module grabs the boot console for the iGPU, which is the root of the dGPU child-installation uncertainty**; pure UEFI is deterministic. native-GOP also works well under pure UEFI (its actual job there = seamlessly rebuilding the detached dGPU console, without waiting for bootmgfw to rebind) — the marker is not CSM-exclusive. Side observation: the 0x823xxx FEAT alias mirror was readable in the CSM-on round but all-badf in the pure-UEFI round (0x4096xx always readable) — alias decode difference to investigate, does not affect the transaction.
+- **Localization converges (both outcomes of the mixed shape are now recorded)**: when **the monitor is on the dGPU but CSM routes the boot console to the iGPU** (the local shape), a successful native-GOP leaves the physical monitor on the dGPU port **frozen at the rebind frame** — bootmgfw paints the iGPU console, nobody updates the dGPU port — until the Windows dGPU driver takes over and lights the lock screen (no Code 12). Visually there is a "fake-freeze" stretch, which is the expected path rather than a fault; while in the genuine "monitor on the iGPU" shape a failed native-GOP → bootmgfw uses the iGPU console and the iGPU port **displays normally without freezing**. Neither outcome blocks Windows. The essence of the frozen frame = between the rebind frame and OS takeover the boot console is separated from the physical output port (CSM display routing); under pure UEFI console and physical port agree, so the segment does not exist.
+- **Two hibernation-resume shapes**: on a successful resume (hiberfile accepted) drivers/resources are intact, no Code 12, the dGPU just works — only a cold-start Windows resource re-arbitration hits the arbitration failure, which narrows Code 12 to a **pure arbitration problem**; on a failed resume Windows detects the GPU state does not match the hiberfile, **discards the image and boots normally** (observed in the fourth round), no loss, unlock intact. Hibernation + unlock remains a sensitive combination; plain shutdown/restart is recommended day to day.
+- Disabling→enabling the device in Device Manager does not drop the unlock (in-OS self-recovery), see the TU106 section of compatibility.md.
+- The Z170's NVRAM Windows option is a **mixed HD short-form + FILE node shape** (`hd(partN,sig) + file:"\EFI\Microsoft\Boot\BOOTMGFW.EFI"`); short-form resolve matches on partition identity per BmExpandPartitionDevicePath — three for three on hardware (the second platform validating the diag.5 fields).
 
-## 4. GOP 模块的来源（无下载依赖，按宪法 §1.6）
+## 4. Where GOP modules come from (no download dependency, per constitution §1.6)
 
-1. **本卡影子 ROM（默认，零下载）**：固件枚举时已把整块 Option ROM 影子拷进 UEFI RAM（`PciIo RomImage`），loader 直接解析——与卡绝对匹配，无分发问题。
-2. **用户自己的 VBIOS dump**：GPU-Z 等工具 dump 本卡 ROM → `assets extract-gop <dump> <outdir>` 本地提取 `.efirom` 模块（SHA-256 打印钉死）。
-3. **兼容包（make-usbroot 接线，规划中）**：GOP 驱动只存在于 VBIOS ROM（NVIDIA 驱动包不含），钉住的对象是按族的官方原版 VBIOS dump（TechPowerUp VBIOS 数据库等存档，SHA-256 进 manifest），脚本下载后**本地**提取——与 gsp.bin/booter 的发放模式同构，项目永不自托管 NVIDIA 固件。压缩 .efirom 直接可用：解压在运行时经固件 EFI_DECOMPRESS_PROTOCOL 完成，loader 侧零解压代码。
+1. **This card's shadow ROM (default, zero downloads)**: during enumeration the firmware has already copied the whole option ROM into UEFI RAM (`PciIo RomImage`); the loader parses it directly — an absolute match with the card and no distribution problem.
+2. **The user's own VBIOS dump**: dump the card's ROM with GPU-Z or similar → `assets extract-gop <dump> <outdir>` extracts the `.efirom` module locally (SHA-256 printed and pinned).
+3. **Compatibility pack (make-usbroot wiring, planned)**: the GOP driver exists only inside the VBIOS ROM (NVIDIA driver packages do not contain it); the pinned object is the official stock VBIOS dump per family (archived e.g. in the TechPowerUp VBIOS database, SHA-256 into the manifest), downloaded by the script and extracted **locally** — isomorphic to how gsp.bin/booter ship, and the project never self-hosts NVIDIA firmware. The compressed .efirom is used as-is: decompression happens at runtime through the firmware EFI_DECOMPRESS_PROTOCOL, with zero decompression code on the loader side.
 
-## 5. 开放项
+## 5. Open items
 
-1. **assets 解压 PE 产出**：目前不需要——兼容包模块是压缩 .efirom，解压在运行时经固件 EFI_DECOMPRESS_PROTOCOL 完成，loader 侧零解压代码。若未来需要"落盘即 PE"的形态，再考虑 host 侧 Tiano 解码（对拍 repro 已留存，对照 EDK2 BaseUefiDecompressLib 语义逐行可查）。
-2. GOP 模块尾部 VID/DID + checksum 的改写语义（Wudimobile GOP Updater 的规范化逻辑）对**运行时 LoadImage** 大概率无关（Supported() 查 PCI 设备而非尾部），真机验证时顺带确认；仅 GOP 烧写替换场景需要。
-3. `\tx-native-gop.txt` 的真机矩阵（表 3 的 #2/#4 两行）等 [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) 报告者配合 + 本机 Z370 复验。
+1. **Decompressing to PE in assets**: not needed for now — compatibility-pack modules are compressed .efirom and decompression happens at runtime via the firmware EFI_DECOMPRESS_PROTOCOL, with zero decompression code on the loader side. If a "PE on disk" form is ever needed, consider host-side Tiano decoding then (a cross-check repro is retained and can be compared line by line against EDK2 BaseUefiDecompressLib semantics).
+2. The rewrite semantics of the trailing VID/DID + checksum in GOP modules (the normalization logic of Wudimobile GOP Updater) are most likely irrelevant to **runtime LoadImage** (Supported() looks at the PCI device, not the tail); confirm while doing field verification; only the GOP-flashing replacement scenario needs them.
+3. The field matrix for `\tx-native-gop.txt` (rows #2/#4 of table 3) awaits cooperation from the [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) reporter plus a local Z370 re-check.
 
-## 6. 证据索引
+## 6. Evidence index
 
-- [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) 报告者实现（行为参考，无许可头 → 只借鉴行为）：`RTX4080SUPER-Tensor-Core-Unlocker` 的 extract_gop / native_gop / ownership / pci_snapshot / vga_restore。
-- 社区工具参照（同上，行为级）：Wudimobile GOP Updater（Turing/Ampere 两套提取-规范化脚本；`55 aa ?? 00 f1 0e` 头模式与本文 romcore 解析一致）。
-- 许可：解锁侧 GPL-2.0-only 兼容；本项目全程 GPL-2.0-only 独立实现（宪法 §1.10）。
+- [#107](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/107) reporter's implementation (behavior reference, no license header → behavior only): `RTX4080SUPER-Tensor-Core-Unlocker`'s extract_gop / native_gop / ownership / pci_snapshot / vga_restore.
+- Community tool reference (likewise behavior-level): Wudimobile GOP Updater (Turing/Ampere extraction-normalization script pairs; its `55 aa ?? 00 f1 0e` header pattern matches this document's romcore parsing).
+- License: unlock side is GPL-2.0-only compatible; the project is an independent GPL-2.0-only implementation throughout (constitution §1.10).
+

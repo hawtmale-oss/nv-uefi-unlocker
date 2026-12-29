@@ -1,6 +1,6 @@
 # nv-uefi-unlocker — 500 W RTX 3080 Ti Confirmed + Default-ON Quadro (`0x823808` / `0x409654`) · [FAQ](docs/faq.md)
 
-[English](README.md) | [中文](README.zh.md) · Upstream: [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) (synced through `v2.3.0-rc6` / `3a2144d2`) · Research, Tuner & Full JSONs: [`hawtmale-oss/ga102-3080ti-research`](https://github.com/hawtmale-oss/ga102-3080ti-research)
+[English](README.md) | [中文](README.zh.md) · [Zero-Flash TDP / VIX Companion Guide](docs/tdp-vix-companion.md) · Upstream: [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) (synced through `v2.3.0-rc6` / `3a2144d2`) · Research, Wizard & Full JSONs: [`hawtmale-oss/ga102-3080ti-research`](https://github.com/hawtmale-oss/ga102-3080ti-research)
 
 [![500W RTX 3080 Ti FE Confirmed](https://img.shields.io/badge/500W%20RTX%203080%20Ti%20FE-CONFIRMED%20%7C%20136.8%20TF%20BF16%20%7C%2072.6%20TF%20TF32-d97706)](https://github.com/hawtmale-oss/ga102-3080ti-research/blob/main/results/bench-stock-vs-ultra-7way-20261229.json)
 [![version](https://img.shields.io/badge/version-2.3.0--rc6-brightgreen)](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc6)
@@ -14,6 +14,8 @@
 
 > [!IMPORTANT]
 > **CONFIRMED ON RETAIL RTX 3080 Ti FE (`GA102` · `10de:2208` · `0 ms` HW Slowdown · `0` Crashes):** Stacking **`nv-uefi-unlocker` (`2×` Tensor + Default-ON Quadro `0x823808`)** with **zero-flash VIX `500 W` TGP + Stage-2 `330 A` OCP (`VIX #51`)**, **pure-NVAPI `1.125 V`**, **hidden `XBARCLK` / `ClkPropTopRels` (`0xD14B69CF` + `0xEF3D20EA`)**, and **EDCC-safe `+1,050/+1,200 MHz` GDDR6X** turns a stock `350 W` RTX 3080 Ti FE into a **`136.80 TF` BF16 / `134.01 TF` FP16 / `72.56 TF` TF32 / `29.26 TF` FP32** (`8192³` random) compute & **`2,115–2,235 MHz` (`456.5 W`)** gaming powerhouse — **outperforming existing stock-power unlocked RTX 3080 Ti cards (`#312`, `T0`), beating upstream unlocked RTX 3090 (`S46`) by `+16.3%` FP16 / `+17.2%` BF16 (matching its `72.78 TF` TF32 within `0.3%`), AND beating upstream's `480 W` desktop unlocked MSI RTX 3090 Ti (`#195`) across every tested precision**, while exceeding the official `tflops-ceiling.html` boost-spec ceilings of both the RTX 3080 Ti (`136.4 TF` BF16 / `68.2 TF` TF32) and the RTX 3090 (`71.2 TF` TF32; plus `147.11 TF` `const` Stage-2 FP16 peak vs `142.4 TF` RTX 3090 spec)!
+
+> **Want to reproduce the zero-flash `500 W` / Stage-2 OCP pairing safely on desktop Ampere?** Follow the **[Zero-Flash TDP & Stage-2 OCP Companion Guide](docs/tdp-vix-companion.md)** using [`vix_tdp_wizard.py`](https://github.com/hawtmale-oss/ga102-3080ti-research/blob/main/tools/vix_tdp_wizard.py) (dry-run default, connector-count guard, PCIe slot hard-locked stock `66/78 W`, automatic registry backup & 1-click `UNLOAD-VIX-OVERRIDE.bat`).
 
 > **Now Default-ON in Upstream `v2.3.0-rc6` (`b64d5198`):** Our upstream PR `#372` Quadro hardware-graphics override (**Ampere/Ada `0x823808` + Turing `0x409654`, `25.7×–36×` OpenGL CAD**) is now **enabled by default** on RTX 20/30/40 series (opt-out via `quadro = false` in `\tx.ini` or `\tx-no-quadro.txt`; GTX 16 / TU11x still skips Quadro).
 

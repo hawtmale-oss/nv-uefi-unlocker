@@ -264,6 +264,8 @@ Separate two questions first: **is the unlock still alive** (see the [in-OS read
 
 The unlock raises the **issue rate**, not the power ceiling. So a workload that leaves the locked card well below its power limit, with SM utilisation unsaturated, converts the saved time into watts and finishes earlier; a workload that already sits on the power limit with SM pinned at 100 % only spends more watts for the same time.
 
+> **Desktop Ampere (`RTX 30`) hitting stock `350–400 W` / `270 A` OCP after unlocking?** See the [Zero-Flash TDP & Stage-2 OCP Companion Guide](tdp-vix-companion.md) (volatile VIX overlay + [`vix_tdp_wizard.py`](https://github.com/hawtmale-oss/ga102-3080ti-research/blob/main/tools/vix_tdp_wizard.py) — measured `+16.2% to +19.2%` additional `cuBLAS 13` throughput on `500 W / 330 A` vs `350 W / 270 A`, zero VBIOS flashing).
+
 One machine, one session, TB4 + AD102 (RTX 4090), `ssdiag` verified at both ends ([#54](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/54), closed completed):
 
 | Workload | Locked | Unlocked | Delta | Locked avg / peak power |

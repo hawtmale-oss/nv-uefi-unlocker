@@ -1150,7 +1150,7 @@ pub fn plan_tpc_probe(armed: bool, device_id: u16) -> TpcArmPlan {
 pub const TPC_NON_OVERRIDABLE_COUNT: usize = 2;
 pub const TPC_MAX_LOGGED_RESTORE_FAILURES: usize = 4;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TpcShadowFailure {
     pub offset: u32,
     pub pre: u32,
@@ -1545,6 +1545,7 @@ pub fn run_tpc_probe(
     report
 }
 
+
 // ===========================================================================
 // Turing OPT_SECURE_FUSE_WDATA_WR_SECURE shadow probe (opt-in, no OTP burn)
 // ===========================================================================
@@ -1909,6 +1910,7 @@ pub fn run_wdata_probe(
     report
 }
 
+
 // ===========================================================================
 // Turing 20-series TPC unlock / lock-back configuration (opt-in)
 // ===========================================================================
@@ -2087,6 +2089,8 @@ pub const ADA_FUSE_ENABLE_FUSE_PROG_STATUS: u32 = 0x0082_0078;
 pub const ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS: u32 = 0x0082_0084;
 pub const ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN: u32 = 0x0082_0148;
 pub const ADA_FUSE_OPT_FEATURE_FUSES_OVERRIDE_DISABLE: u32 = 0x0082_03f0;
+pub const ADA_FUSE_OPT_SECURE_PRI_SRC_ISO_EN: u32 = 0x0082_0410;
+pub const ADA_FUSE_OPT_SBFE_GA10X: u32 = 0x0082_0314;
 pub const ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE: u32 = 0x0082_048c;
 pub const ADA_FUSE_OPT_SECURE_CTRL_WR_SECURE: u32 = 0x0082_05b4;
 pub const ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE: u32 = 0x0082_0b7c;
@@ -2096,13 +2100,122 @@ pub const ADA_FUSE_SHADOW_START: u32 = 0x0082_0100;
 pub const ADA_FUSE_SHADOW_COUNT: usize =
     (0x0082_1000usize - ADA_FUSE_SHADOW_START as usize) / 4;
 pub const ADA_FUSE_CMD_READ: u32 = 1;
+pub const FUSE_DEBUGCTRL_RWL: u32 = 0x0000_0002;
+pub const FUSE_DEBUGCTRL_SKIP_RECORDS: u32 = 0x0000_0080;
 pub const ADA_FUSE_DEBUGCTRL_BIT22: u32 = 0x0040_0000;
+pub const ADA_FUSE_PRIV2INTFC_START_DATA: u32 = 0x0000_0001;
+/// GA102 dev_fuse.h documented control/debug/override addresses and bitmasks
+/// for Round 8 (strictly volatile/read-sense class; zero FUSE_WDATA/CMD_WRITE).
+pub const GA10X_FUSE_IFF_SW_FUSING: u32 = 0x0082_0088;
+pub const GA10X_FUSE_SECURITY_MONITOR: u32 = 0x0082_5800;
+pub const GA10X_FEAT_OVR_QUADRO: u32 = 0x0082_3808;
+pub const GA10X_FEAT_READOUT_0: u32 = 0x0082_3814;
+pub const GA10X_FUSETIME_RD1_STOCK: u32 = 0x0001_0101;
+pub const GA10X_FUSETIME_RD2_STOCK: u32 = 0x0000_0001;
+pub const GA10X_DEBUGCTRL_MARGIN_READ: u32 = 0x0000_0001;
+pub const GA10X_DEBUGCTRL_RESENSE_NORMAL: u32 = 0x0000_0800;
+pub const GA10X_DEBUGCTRL_RESENSE_FPF: u32 = 0x0000_1000;
+pub const GA10X_DEBUGCTRL_RESENSE_RECORD: u32 = 0x0000_2000;
+pub const GA10X_DEBUGCTRL_RESENSE_KFUSE: u32 = 0x0000_4000;
+pub const GA10X_DEBUGCTRL_PMARGIN_MASK: u32 = 0x0001_8000;
+pub const GA10X_DEBUGCTRL_ALL_DEFINED: u32 = 0x0001_f89d;
+pub const GA10X_QUADRO_UNLOCK_TEST: u32 = 0x0390_0888;
+/// GA102 fuse-controller / reshift controls (ga102_dev_fuse.h).
+/// `0x8200fc` is the OPT fuse PLM that gates PL0 access to the two debug
+/// override enables below; `0x823b0c/10` are the RESHIFT rail/CYA PLMs.
+pub const GA10X_FUSE_OPT_PLM: u32 = 0x0082_00fc;
+pub const GA10X_FUSE_DEBUGCTRL_PLM: u32 = 0x0082_00e0;
+pub const GA10X_FUSE_FUSEWDATA_PLM: u32 = 0x0082_00f4;
+pub const GA10X_FUSE_FUSECTRL_PLM: u32 = 0x0082_00f8;
+pub const GA10X_FUSE_RESHIFT_GPC_RAIL: u32 = 0x0082_5808;
+pub const GA10X_FUSE_RESHIFT_GPC_CTRL_CYA: u32 = 0x0082_580c;
+pub const GA10X_FUSE_OPT_SECURE_RESHIFT_GPC_RAIL_WR_SECURE: u32 = 0x0082_10c0;
+pub const GA10X_FUSE_RESHIFT_PLM: u32 = 0x0082_3b0c;
+pub const GA10X_FUSE_RESHIFT_CYA_PLM: u32 = 0x0082_3b10;
+pub const GA10X_FUSE_RSHIFT_TRIGGER_START: u32 = 0x0000_0001;
+pub const GA10X_FUSE_RSHIFT_STATUS_MASK: u32 = 0x0000_0002;
+pub const GA10X_FUSE_RSHIFT_SW_TRIGGER_EN: u32 = 0x0000_0002;
+pub const GA10X_FUSE_DEBUGCTRL_SKIP_RECORDS: u32 = 0x0000_0080;
+pub const GA10X_FUSE_DEBUGCTRL_MARGIN_SKIP: u32 = 0x0001_8081;
+pub const GA10X_PRIV2_CASES: usize = 4;
+pub const GA10X_PRIV2_POLL_IDLE: u32 = 5_000;
+pub const GA10X_PRIV2_POLL_ACTIVE: u32 = 50_000;
+pub const GA10X_RO_RWL: u32 = 0x0000_0002;
+pub const GA10X_RO_CASES: usize = 5;
+pub const GA10X_RO_MASKS: [u32; GA10X_RO_CASES] = [
+    0x0000_0004, // TRCS
+    0x0000_0008, // AT1
+    0x0000_0010, // AT0
+    0x0000_0018, // AT1|AT0
+    0x0000_001c, // TRCS|AT1|AT0
+];
+pub const GA10X_RO_RIR_ROWS: usize = 8;
+pub const GA10X_RO_MID_ROWS: [u32; 2] = [0x240, 0x2ff];
+pub const GA10X_RO_HI_START: u32 = 0x300;
+pub const GA10X_RO_HI_COUNT: u32 = 256;
+pub const GA10X_FUSE_ADDR54: u32 = 0x0082_0054;
+pub const GA10X_FUSE_ADDR58: u32 = 0x0082_0058;
+pub const GA10X_FUSE_FUSETESTRDATA: u32 = 0x0082_005c;
+pub const GA10X_FUSE_TPC_OPT_PLM: u32 = 0x0082_00d0;
+pub const GA10X_FUSE_FUSETIME_PLM: u32 = 0x0082_00e4;
+pub const GA10X_TOCTOU_TRIGGER: u32 = 0x0000_7880;
+pub const GA10X_TOCTOU_RD2: u32 = 0x0000_2000;
+pub const GA10X_TOCTOU_CASES: usize = 13;
+pub const GA10X_P2T_CASES: usize = 8;
+pub const GA10X_MIDCMD_CASES: usize = 6;
+pub const GA10X_FUSE_RECONFIG_PLM: u32 = 0x0082_00d8;
+pub const GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES: u32 = 0x0082_0150;
+pub const GA10X_FUSE_OPT_IST_DISABLE: u32 = 0x0082_0e18;
+pub const GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE: u32 = 0x0082_1820;
+pub const GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0: u32 = 0x0082_2800;
+pub const GA10X_FUSE_CLAMP_EN_RESET_CONTROL_PLM: u32 = 0x0082_3b14;
+pub const GA10X_FUSE_SECURITY_MONITOR_PLM: u32 = 0x0082_3b1c;
+pub const GA10X_FUSE_CLAMP_EN_RESET_CONTROL: u32 = 0x0082_5810;
+pub const GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL: u32 = 0x0082_5894;
+pub const GA10X_FUSE_SECURITY_MONITOR_SCPM_MON: u32 = 0x0082_5898;
+pub const GA10X_FUSE_SECURITY_MONITOR_POD_CTRL: u32 = 0x0082_589c;
+pub const GA10X_FUSE_SECURITY_MONITOR_POD_MON: u32 = 0x0082_58a0;
+pub const GA10X_R21_UNDOC_DBG_MASK: u32 = 0xfffe_0740;
+pub const GA10X_R21_RESENSE_CASES: usize = 3;
+pub const GA10X_R21_ROW127_MASKS: [u32; 3] = [0x0000_0000, 0x0000_0001, 0x0001_8001];
+pub const GA10X_R21_STATE7_MAX_ATTEMPTS: u32 = 6;
+pub const GA10X_PJTAG_BASE: u32 = 0x0000_c800;
+pub const GA10X_PJTAG_WORDS: usize = 20; // 0xc800..=0xc84c
+pub const GA10X_PMGR_I2C2_BASE: u32 = 0x0000_d040; // CNTL/ADDR/TIMING/DATA/POLL/OVERRIDE
+pub const GA10X_PMGR_I2C2_OVERRIDE: u32 = 0x0000_d054;
+pub const GA10X_PMGR_I2C2_PLM: u32 = 0x0000_d7a8;
+pub const GA10X_PMGR_SPI_PLM: u32 = 0x0000_d7d8;
+pub const GA10X_THERM_VID0_PLM: u32 = 0x0002_0324;
+pub const GA10X_THERM_VID0_PWM: u32 = 0x0002_0340;
+pub const GA10X_THERM_VID1_PWM: u32 = 0x0002_0344;
+pub const GA10X_SCI_LO_BASE: u32 = 0x0011_8400;
+pub const GA10X_SCI_LO_WORDS: usize = 128; // 0x118400..=0x1185fc
+pub const GA10X_SCI_HI_BASE: u32 = 0x0011_8f00;
+pub const GA10X_SCI_HI_WORDS: usize = 64; // 0x118f00..=0x118ffc
+pub const GA10X_R22_CLK_FUSE_ADDRS: [u32; 12] = [
+    0x0082_02e8, // OPT_XTAL16X_FSM_DISABLE
+    0x0082_0310, // OPT_SECURE_FUSE_CLK_WR_SECURE
+    0x0082_0374, // OPT_FUSE_CLK_SWITCH_DISABLE
+    0x0082_0674, // OPT_SECURE_UTILSCLK_PRIV_SECURE_WR_SECURE
+    0x0082_0bd8, // OPT_SECURE_XTAL4X_PRIV_SECURE_WR_SECURE
+    0x0082_0bfc, // OPT_SECURE_CLOCKS_FMON_WR_SECURE
+    0x0082_1050, // OPT_SECURE_CLOCKS_PWRCLK_WR_SECURE
+    0x0082_1064, // OPT_XV2CLK_RESET_RETIME_DISABLE
+    0x0082_1058, // OPT_SECURE_FUSE_RESENSE_DISABLE
+    0x0082_1604, // OPT_SECURE_FUSE_CLK_SCPM_SEC_FAULT_EN
+    0x0082_1608, // OPT_SECURE_FUSE_POD_SEC_FAULT_EN
+    0x0082_160c, // OPT_SECURE_NVDCLK_SCPM_SEC_FAULT_EN
+];
+pub const GA10X_R22_MAX_I2C_DEVS: usize = 16;
+pub const GA10X_R22_MAX_PMBUS_SLAVES: usize = 4;
+pub const GA10X_R22_MAX_SAMPLES: usize = 16;
 pub const ADA_FUSE_OPT_PRIVKEY_ACC_DIS: u32 = 0x0082_0324;
 pub const ADA_FUSE_OPT_SFK_ACC_DIS: u32 = 0x0082_05a8;
 pub const ADA_FUSE_OPT_PRIV_SEC_EN: u32 = 0x0082_0434;
 pub const ADA_FUSE_OPT_GSP_DEBUG_DIS: u32 = 0x0082_074c;
 pub const ADA_TPC_OPT_DISABLE_BASE: u32 = 0x0082_0760;
 pub const ADA_TPC_CTRL_OPT_BASE: u32 = 0x0082_0838;
+pub const ADA_TPC_OVR_BASE: u32 = 0x0082_0a40;
 pub const ADA_TPC_STATUS_OPT_BASE: u32 = 0x0082_0c38;
 pub const ADA_FUSE_STATUS_OPT_GPC: u32 = 0x0082_0c1c;
 pub const ADA_TPC_DEFECTIVE: [u32; TPC_EDIT_MAX_GPC] = [
@@ -2791,7 +2904,7 @@ impl TpcEditError {
             TpcEditError::SenseFailed => "FUSE_CTRL read badf during fuse command",
             TpcEditError::SenseTimeout => "FUSE_CTRL did not return to IDLE within 5000 polls",
             TpcEditError::ProbeRestore => {
-                "Ada fuse-controller probe failed to restore FUSEADDR/DEBUGCTRL/resense"
+                "diagnostic probe failed to restore all touched fuse/debug registers (restore readback mismatch)"
             }
             TpcEditError::ShadowRestore => {
                 "writable non-masked 960-shadow restore failed read-back verification"
@@ -2884,6 +2997,102 @@ pub struct AdaFuseProbe {
     pub zero_min_read_data: u32,
     pub resense0_zero_read_data: u32,
     pub resense0_probed: bool,
+    // Round 5 GA10x extensions: entry drain after L3 CMD_SENSE_CTRL,
+    // documented DEBUGCTRL bits (RWL=0x2, SKIP_RECORDS=0x80), reversible
+    // PRIV2INTFC=1 resense trigger test, and source-isolation/SBFE readbacks.
+    pub ctrl_entry_before_drain: u32,
+    pub ctrl_entry_drained: bool,
+    pub dbg_rwl_rb: u32,
+    pub dbg_skip_rb: u32,
+    pub priv2_wr1_rb: u32,
+    pub priv2_ctrl_after: u32,
+    pub priv2_ctrl_idle: u32,
+    pub priv2_saw_nonidle: bool,
+    pub priv2_polls: u32,
+    pub priv2_dsov_after: u32,
+    pub priv2_restored: u32,
+    pub pri_src_iso_en: u32,
+    pub sbfe_ga10x: u32,
+    // Round 6 GA10x extensions: pre-booter vs post-booter 960-shadow diff
+    // (always populated when pre_booter_shadows is provided, even if DSOV stays 1)
+    // plus DEBUGCTRL.SKIP_RECORDS (0x80) functional probe (CMD_READ row 0x124,
+    // CMD_SENSE_CTRL, and PRIV2INTFC=1 under SKIP_RECORDS; strictly reversible).
+    pub pre_post_diff_count: u32,
+    pub pre_post_diffs: [TpcShadowFailure; TPC_MAX_LOGGED_RESTORE_FAILURES],
+    pub skip_row124_base: u32,
+    pub skip_row124_armed: u32,
+    pub skip_sense_after: u32,
+    pub skip_sense_idle: u32,
+    pub skip_sense_nonidle: bool,
+    pub skip_sense_polls: u32,
+    pub skip_sense_tpc0: u32,
+    pub skip_sense_tpc1: u32,
+    pub skip_sense_dsov: u32,
+    pub skip_sense_changed: u32,
+    pub skip_sense_restored_tpc0: u32,
+    pub skip_priv2_wr1_rb: u32,
+    pub skip_priv2_nonidle: bool,
+    // Round 7 GA10x extensions: capture L3 exit state for DEBUGCTRL=0xa2
+    // (SKIP_RECORDS|SENSE_ZERO|RWL), L3 CMD_READ row 0, L3 CMD_SENSE_CTRL,
+    // L3 PRIV2INTFC=1, L3/PL0 OVR (0x820a40/44), and optional RIR 0..7 dump
+    // if RWL latched from L3. All diagnostic state is restored cleanly.
+    pub r7_entry_dbg: u32,
+    pub r7_entry_addr: u32,
+    pub r7_entry_rdata: u32,
+    pub r7_entry_priv2: u32,
+    pub r7_entry_ovr0: u32,
+    pub r7_entry_ovr1: u32,
+    pub r7_entry_stat0: u32,
+    pub r7_entry_stat1: u32,
+    pub r7_priv2_cleared: u32,
+    pub r7_ovr0_restored: u32,
+    pub r7_ovr1_restored: u32,
+    pub r7_pl0_ovr0_rb: u32,
+    pub r7_pl0_ovr0_stat0: u32,
+    pub r7_rir_read: bool,
+    pub r7_rir_rows: [u32; 8],
+    // Round 8 GA102 extensions (ga102_dev_fuse.h real bits): L3 & PL0
+    // bit-by-bit DEBUGCTRL mask (MARGIN_READ/TRCS/AT1/AT0/SKIP_RECORDS/
+    // RESENSE_{NORMAL,FPF,RECORD,KFUSE}/PMARGIN_READ), IFF_SW_FUSING (0x820088),
+    // FUSETIME_RD1/RD2=0 + margin CMD_READ on rows 0 and 0x124,
+    // RESENSE_RECORD/NORMAL + SKIP_RECORDS trigger, SECURITY_MONITOR (0x825800),
+    // and reversible FEATURE_OVERRIDE_QUADRO (0x823808 -> 0x823814) test.
+    pub r8_entry_iff_sw: u32,
+    pub r8_entry_rd1: u32,
+    pub r8_entry_rd2: u32,
+    pub r8_entry_sec_mon: u32,
+    pub r8_entry_quadro: u32,
+    pub r8_entry_readout0: u32,
+    pub r8_pl0_dbg_latched_mask: u32,
+    pub r8_pl0_iff_sw_rb: u32,
+    pub r8_pl0_rd1_zero_rb: u32,
+    pub r8_pl0_rd2_zero_rb: u32,
+    pub r8_margin_row0: u32,
+    pub r8_margin_row124: u32,
+    pub r8_resense_rec_nonidle: bool,
+    pub r8_resense_rec_tpc0: u32,
+    pub r8_resense_rec_tpc1: u32,
+    pub r8_resense_rec_dsov: u32,
+    pub r8_resense_norm_nonidle: bool,
+    pub r8_resense_norm_dsov: u32,
+    pub r8_quadro_wr_rb: u32,
+    pub r8_quadro_readout0: u32,
+    pub r8_quadro_restored: u32,
+    pub r8_sec_mon_after: u32,
+    // Round 9 GA102 extensions: sweep MARGIN_READ / PMARGIN_READ / TRCS / AT1 /
+    // AT0 with valid stock FUSETIME on Row 0 & Row 0x124, plus RESENSE_RECORD /
+    // RESENSE_NORMAL / RESENSE_ALL + SKIP_RECORDS + IFF_SW_FUSING with
+    // CMD_SENSE_CTRL and PRIV2INTFC=1.
+    pub r9_m_row0: [u32; 6],
+    pub r9_m_row124: [u32; 6],
+    pub r9_resense_all_sense_nonidle: bool,
+    pub r9_resense_all_priv2_nonidle: bool,
+    pub r9_resense_all_tpc0: u32,
+    pub r9_resense_all_tpc1: u32,
+    pub r9_resense_all_dsov: u32,
+    pub r9_iff_resense_nonidle: bool,
+    pub r9_iff_resense_dsov: u32,
+    pub r9_iff_resense_tpc0: u32,
 }
 
 impl AdaFuseProbe {
@@ -2900,6 +3109,720 @@ impl AdaFuseProbe {
     }
 }
 
+/// GA10x host debug-override / reshift probe results. The probe performs
+/// only two write-1/restore tests on the Row-0/1 debug override enables
+/// (`0x820148`, `0x820e20`) and, only with the separate RESHIFT opt-in,
+/// a bounded software trigger on `RESHIFT_GPC_RAIL`. It never writes a
+/// TPC target shadow, FUSE_WDATA, or FUSE_CTRL. `restored_ok` is the
+/// fail-closed gate for the probe; the individual stuck flags are the
+/// observation (a stuck flag with a clean restore is the expected result
+/// while DSOV=1 keeps the OPT plane read-only).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xDbgProbe {
+    pub ran: bool,
+    pub reshift_requested: bool,
+    pub opt_plm: u32,
+    pub dsov_before: u32,
+    pub en_sw_before: u32,
+    pub resense_disable: u32,
+    pub feat_ovr_dis: u32,
+    pub feat_tested: bool,
+    pub feat_before: u32,
+    pub feat_write: u32,
+    pub feat_rb: u32,
+    pub feat_stuck: bool,
+    pub feat_restored: u32,
+    pub sw_tested: bool,
+    pub sw_before: u32,
+    pub sw_write: u32,
+    pub sw_rb: u32,
+    pub sw_stuck: bool,
+    pub sw_restored: u32,
+    pub dsov_after: u32,
+    pub en_sw_after: u32,
+    pub rshift_ran: bool,
+    pub rshift_wr_secure: u32,
+    pub rshift_plm: u32,
+    pub rshift_cya_plm: u32,
+    pub rshift_rail_before: u32,
+    pub rshift_cya_before: u32,
+    pub rshift_cya_write: u32,
+    pub rshift_cya_rb: u32,
+    pub rshift_cya_stuck: bool,
+    pub rshift_trigger_attempted: bool,
+    pub rshift_trigger_write: u32,
+    pub rshift_rail_rb: u32,
+    pub rshift_rail_after: u32,
+    pub rshift_polls: u32,
+    pub rshift_saw_not_done: bool,
+    pub rshift_rail_restored: u32,
+    pub rshift_cya_restored: u32,
+    pub restored_ok: bool,
+}
+
+/// One `PRIV2INTFC` transfer attempt. `debug_mask` is the DEBUGCTRL value
+/// applied before the write (0 = leave the baseline untouched). The poll
+/// window is bounded; if the fuse FSM leaves IDLE the window extends once to
+/// `GA10X_PRIV2_POLL_ACTIVE` so a real transfer can finish before restore.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xPriv2Case {
+    pub debug_mask: u32,
+    /// DEBUGCTRL readback after applying `debug_mask` (before PRIV2INTFC).
+    pub debugctrl_mask_rb: u32,
+    pub priv2_write: u32,
+    pub priv2_rb: u32,
+    pub polls: u32,
+    pub saw_nonidle: bool,
+    pub states_mask: u32,
+    pub ctrl_after: u32,
+    pub crc_after: u32,
+    pub dsov_after: u32,
+    pub resense_after: u32,
+    pub opt0_after: u32,
+    pub opt1_after: u32,
+    pub stat0_after: u32,
+    pub stat1_after: u32,
+    pub saw_dsov_zero: bool,
+    pub saw_tpc_changed: bool,
+    pub saw_record_done: bool,
+    /// Any observable FSM/CRC/DSOV/OPT/status change, or `saw_nonidle`.
+    pub activity: bool,
+}
+
+/// GA10x `PRIV2INTFC` transfer probe (Round 14). Prior rounds only wrote
+/// `START_DATA` (bit 0 = 1). This stage tries the undocumented bit 1 alone
+/// (`0x2`) and `START_DATA|SKIP_RECORDS` (`0x3`), then `0x3` with the
+/// documented DEBUGCTRL SKIP_RECORDS and margin+skip masks. It is volatile:
+/// it never writes FUSE_WDATA, FUSE_CTRL commands, a TPC target shadow, or
+/// OTP. The two TPC disables are FF-record-derived from rows 0x126/0x127;
+/// a transfer that skips records could leave their OPT shadow at INIT=0.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xPriv2Probe {
+    pub ran: bool,
+    pub gate_ready: bool,
+    pub plm_e0: u32,
+    pub plm_f4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub entry_ctrl: u32,
+    pub entry_crc: u32,
+    pub entry_dsov: u32,
+    pub entry_resense: u32,
+    pub entry_en_sw: u32,
+    pub entry_debugctrl: u32,
+    pub entry_sbfe: u32,
+    pub entry_priv_sec: u32,
+    pub entry_wdata_sec: u32,
+    pub entry_opt0: u32,
+    pub entry_opt1: u32,
+    pub entry_stat0: u32,
+    pub entry_stat1: u32,
+    pub cases: [Ga10xPriv2Case; GA10X_PRIV2_CASES],
+    pub case_count: u32,
+    pub sbfe_write: u32,
+    pub sbfe_rb: u32,
+    pub sbfe_restored: u32,
+    pub gate_tests_ran: bool,
+    pub priv_sec_write: u32,
+    pub priv_sec_rb: u32,
+    pub priv_sec_restored: u32,
+    pub wdata_sec_write: u32,
+    pub wdata_sec_rb: u32,
+    pub wdata_sec_restored: u32,
+    pub final_dsov: u32,
+    pub final_opt0: u32,
+    pub final_opt1: u32,
+    pub final_stat0: u32,
+    pub final_stat1: u32,
+    pub final_resense: u32,
+    pub final_en_sw: u32,
+    pub debugctrl_restored: u32,
+    pub priv2_restored: u32,
+    pub ctrl_final: u32,
+    pub restored_ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xRoMaskCase {
+    pub mask: u32,
+    pub debugctrl_rb: u32,
+    pub futest_rdata: u32,
+}
+
+/// Round-15 GA10x read-only residual probe. It tries `DEBUGCTRL.RWL` and
+/// reports the readback, reads fuse rows 0..7 and 0x240..0x2ff plus the full
+/// 0x300..0x3ff window via `CMD_READ`, reads `FUSETESTRDATA` under the
+/// TRCS/AT masks, and performs one stock-timing margin row-0 read. Every
+/// changed DEBUGCTRL/FUSEADDR register is restored. It never writes
+/// FUSE_WDATA, a non-READ FUSE_CTRL command, a TPC target, or OTP.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xRoProbe {
+    pub ran: bool,
+    pub gate_ready: bool,
+    pub plm_e0: u32,
+    pub plm_f8: u32,
+    pub entry_ctrl: u32,
+    pub entry_crc: u32,
+    pub entry_dsov: u32,
+    pub entry_resense: u32,
+    pub entry_debugctrl: u32,
+    pub entry_futest: u32,
+    pub entry_addr: u32,
+    pub entry_rdata: u32,
+    pub entry_iff: u32,
+    pub addr54: u32,
+    pub addr58: u32,
+    pub rwl_write: u32,
+    pub rwl_rb: u32,
+    pub rwl_latched: bool,
+    pub rir_rows: [u32; GA10X_RO_RIR_ROWS],
+    pub rir_nonzero: u32,
+    pub rir_nonzero_low16: u32,
+    pub mid_rows: [u32; 2],
+    pub mid_row_addr_rb: [u32; 2],
+    pub mid_row_futest: [u32; 2],
+    pub hi_nonzero: u32,
+    pub hi_nonzero_low16: u32,
+    pub hi_first_row: u32,
+    pub hi_first_val: u32,
+    pub hi_fnv: u32,
+    pub mask_cases: [Ga10xRoMaskCase; GA10X_RO_CASES],
+    pub mask_count: u32,
+    pub margin_mask: u32,
+    pub margin_debugctrl_rb: u32,
+    pub margin_row0: u32,
+    pub margin_futest: u32,
+    pub margin_ctrl: u32,
+    pub cmd_errors: u32,
+    pub ctrl_final: u32,
+    pub debugctrl_restored: u32,
+    pub addr_restored: u32,
+    pub futest_final: u32,
+    pub dsov_after: u32,
+    pub resense_after: u32,
+    pub opt0_after: u32,
+    pub opt1_after: u32,
+    pub stat0_after: u32,
+    pub stat1_after: u32,
+    pub restored_ok: bool,
+}
+
+/// One mid-resense injection case. `mode` selects when the target OPT masks
+/// are written: 0=diagnostic only, 1=first non-idle, 2..=5=states 5..8,
+/// 6=first idle poll, 7=post-idle control, 8=periodic hammer inside the
+/// non-idle window plus the first idle poll, 9=immediate write before the
+/// first FUSE_CTRL read, 10..=12=all-poll hammer (three runs).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xToctouCase {
+    pub mode: u32,
+    pub triggered: bool,
+    pub wrote: bool,
+    pub injection_state: u32,
+    pub injection_poll: u32,
+    pub write_count: u32,
+    pub state_write_counts: [u32; 16],
+    pub state_first_poll: [u32; 16],
+    pub state_last_poll: [u32; 16],
+    pub ctrl_after_trigger: u32,
+    pub dbg_rb: u32,
+    pub opt0_after_write: u32,
+    pub opt1_after_write: u32,
+    pub saw_dsov_zero: bool,
+    pub saw_resense_zero: bool,
+    pub saw_opt0_zero: bool,
+    pub saw_opt1_zero: bool,
+    pub saw_stat0_zero: bool,
+    pub saw_stat1_zero: bool,
+    pub states_mask: u32,
+    pub polls: u32,
+    pub timed_out: bool,
+    pub ctrl_end: u32,
+    pub dbg_end: u32,
+    pub dsov_end: u32,
+    pub resense_end: u32,
+    pub opt0_end: u32,
+    pub opt1_end: u32,
+    pub stat0_end: u32,
+    pub stat1_end: u32,
+    pub crc_end: u32,
+    pub positive: bool,
+}
+
+/// Round-16 GA10x "trick" probe: deliberately force a self-triggered hardware
+/// fuse resense with `DEBUGCTRL=0x7880` (SKIP_RECORDS + all four RESENSE bits)
+/// and a stretched FUSETIME_RD2, then attempt direct writes to the two TPC OPT
+/// disable shadows while the fuse FSM is busy. This is the one aggressive
+/// window not tested by rounds 11/12. It is volatile and never writes OTP,
+/// FUSE_WDATA, or a non-zero FUSE_CTRL command; controls and timing are
+/// restored. Target OPT writes are deliberately not restored if they land.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xToctouProbe {
+    pub ran: bool,
+    pub gate_ready: bool,
+    pub plm_d0: u32,
+    pub plm_e0: u32,
+    pub plm_e4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub entry_ctrl: u32,
+    pub entry_crc: u32,
+    pub entry_dsov: u32,
+    pub entry_resense: u32,
+    pub entry_debugctrl: u32,
+    pub entry_addr: u32,
+    pub entry_rd1: u32,
+    pub entry_rd2: u32,
+    pub entry_opt0: u32,
+    pub entry_opt1: u32,
+    pub entry_stat0: u32,
+    pub entry_stat1: u32,
+    pub rd2_write: u32,
+    pub rd2_rb: u32,
+    pub cases: [Ga10xToctouCase; GA10X_TOCTOU_CASES],
+    pub case_count: u32,
+    pub positive_seen: bool,
+    pub debugctrl_restored: u32,
+    pub addr_restored: u32,
+    pub rd2_restored: u32,
+    pub ctrl_final: u32,
+    pub crc_final: u32,
+    pub dsov_final: u32,
+    pub resense_final: u32,
+    pub opt0_final: u32,
+    pub opt1_final: u32,
+    pub stat0_final: u32,
+    pub stat1_final: u32,
+    pub restored_ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xP2TCase {
+    pub mode: u32,
+    pub pulse: u32,
+    pub en_sw_zero: bool,
+    pub mid_sense: bool,
+    pub triggered: bool,
+    pub wrote_target: bool,
+    pub pulse_rb: u32,
+    pub ctrl_after_pulse: u32,
+    pub opt0_after_write: u32,
+    pub opt1_after_write: u32,
+    pub dsov_after: u32,
+    pub resense_after: u32,
+    pub stat0_after: u32,
+    pub stat1_after: u32,
+    pub opt0_end: u32,
+    pub opt1_end: u32,
+    pub stat0_end: u32,
+    pub stat1_end: u32,
+    pub dsov_end: u32,
+    pub ctrl_end: u32,
+    pub positive: bool,
+}
+
+/// Round-19 GA10x `PRIV2INTFC` pulse -> target write probe. Tests whether a
+/// pulse immediately before an OPT_TPC_GPC0/1 write creates temporary write
+/// privilege. Modes 0..5 are idle (control/pulses 1,2,3 and EN_SW_OVERRIDE=0
+/// variants); modes 6..7 perform the pulse + target write while a 0x7880
+/// resense is active. Controls are restored; an accepted target write stays.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xP2TProbe {
+    pub ran: bool,
+    pub gate_ready: bool,
+    pub plm_d0: u32,
+    pub plm_e0: u32,
+    pub plm_f4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub entry_ctrl: u32,
+    pub entry_crc: u32,
+    pub entry_dsov: u32,
+    pub entry_resense: u32,
+    pub entry_en_sw: u32,
+    pub entry_debugctrl: u32,
+    pub entry_addr: u32,
+    pub entry_rd1: u32,
+    pub entry_rd2: u32,
+    pub entry_opt0: u32,
+    pub entry_opt1: u32,
+    pub entry_stat0: u32,
+    pub entry_stat1: u32,
+    pub rd2_write: u32,
+    pub rd2_rb: u32,
+    pub cases: [Ga10xP2TCase; GA10X_P2T_CASES],
+    pub case_count: u32,
+    pub positive_seen: bool,
+    pub debugctrl_restored: u32,
+    pub addr_restored: u32,
+    pub rd2_restored: u32,
+    pub en_sw_restored: u32,
+    pub priv2_restored: u32,
+    pub ctrl_final: u32,
+    pub dsov_final: u32,
+    pub resense_final: u32,
+    pub opt0_final: u32,
+    pub opt1_final: u32,
+    pub stat0_final: u32,
+    pub stat1_final: u32,
+    pub restored_ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xMidCmdCase {
+    pub mode: u32,
+    pub kind: u32,
+    pub at_state7: bool,
+    pub triggered: bool,
+    pub injected: bool,
+    pub inject_state: u32,
+    pub inject_poll: u32,
+    pub ctrl_after_trigger: u32,
+    pub cmd_after_inject: u32,
+    pub fuserdata_after_inject: u32,
+    pub saw_dsov_zero: bool,
+    pub saw_opt_zero: bool,
+    pub saw_stat_zero: bool,
+    pub saw_canary_changed: bool,
+    pub states_mask: u32,
+    pub polls: u32,
+    pub timed_out: bool,
+    pub ctrl_end: u32,
+    pub dsov_end: u32,
+    pub resense_end: u32,
+    pub opt0_end: u32,
+    pub opt1_end: u32,
+    pub stat0_end: u32,
+    pub stat1_end: u32,
+    pub fuserdata_end: u32,
+    pub canary_end: u32,
+    pub wdata_end: u32,
+    pub positive: bool,
+}
+
+/// Round-20 mid-sense command injection probe. During a `0x7880` self-triggered
+/// resense (RD2=0x2000), injects `FUSE_CTRL=CMD_READ`, `FUSE_CTRL=CMD_SENSE_CTRL`,
+/// or `FUSEWDATA=0x0001483d` (staging only, no CMD_WRITE) at first non-idle or
+/// at state 7. No OTP/CMD_WRITE/SPI/power-rail writes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xMidCmdProbe {
+    pub ran: bool,
+    pub gate_ready: bool,
+    pub plm_e0: u32,
+    pub plm_f4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub entry_ctrl: u32,
+    pub entry_crc: u32,
+    pub entry_dsov: u32,
+    pub entry_resense: u32,
+    pub entry_en_sw: u32,
+    pub entry_debugctrl: u32,
+    pub entry_addr: u32,
+    pub entry_rd1: u32,
+    pub entry_rd2: u32,
+    pub entry_fuserdata: u32,
+    pub entry_canary: u32,
+    pub rd2_write: u32,
+    pub rd2_rb: u32,
+    pub cases: [Ga10xMidCmdCase; GA10X_MIDCMD_CASES],
+    pub case_count: u32,
+    pub positive_seen: bool,
+    pub debugctrl_restored: u32,
+    pub addr_restored: u32,
+    pub rd2_restored: u32,
+    pub ctrl_final: u32,
+    pub dsov_final: u32,
+    pub resense_final: u32,
+    pub opt0_final: u32,
+    pub opt1_final: u32,
+    pub stat0_final: u32,
+    pub stat1_final: u32,
+    pub fuserdata_final: u32,
+    pub canary_final: u32,
+    pub wdata_final: u32,
+    pub restored_ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR21ResenseCase {
+    pub mask: u32,
+    pub dbg_rb: u32,
+    pub saw_nonidle: bool,
+    pub states_mask: u32,
+    pub polls: u32,
+    pub saw_dsov_zero: bool,
+    pub saw_opt_zero: bool,
+    pub ctrl_end: u32,
+    pub crc_end: u32,
+    pub dsov_end: u32,
+    pub opt0_end: u32,
+    pub opt1_end: u32,
+    pub stat0_end: u32,
+    pub stat1_end: u32,
+}
+
+/// Round-21 GA10x volatile closure probe (Steps A..E; Step F clamp toggle runs
+/// separately in `run_ga10x_r21_clamp_step` after host log commit).
+/// Zero `CMD_WRITE`, zero `FUSE_WDATA`, zero `POD_CTRL`, zero `SCPM` bit 31.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR21Probe {
+    pub ran: bool,
+    pub gate_ready: bool,
+    pub plm_d8: u32,
+    pub plm_e0: u32,
+    pub plm_e4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub plm_3b14: u32,
+    pub plm_3b1c: u32,
+    pub entry_ctrl: u32,
+    pub entry_crc: u32,
+    pub entry_dsov: u32,
+    pub entry_resense: u32,
+    pub entry_debugctrl: u32,
+    pub entry_addr: u32,
+    pub entry_rd1: u32,
+    pub entry_rd2: u32,
+    pub entry_opt0: u32,
+    pub entry_opt1: u32,
+    pub entry_stat0: u32,
+    pub entry_stat1: u32,
+    pub entry_fuserdata: u32,
+    // Step A: undocumented DEBUGCTRL single-bit walk
+    pub undoc_latched_mask: u32,
+    pub undoc_triggered_mask: u32,
+    pub step_a_dsov_after: u32,
+    pub step_a_opt0_after: u32,
+    // Step B: unaliased OPT_IST + DISABLE_EXTEND_OPT_TPC_GPC(0)
+    pub ist_dbg_before: u32,
+    pub ist_dbg_wr0_rb: u32,
+    pub ist_dbg_restored: u32,
+    pub ist_dis_before: u32,
+    pub ist_dis_wr0_rb: u32,
+    pub ist_dis_restored: u32,
+    pub ist_filler_before: u32,
+    pub ist_filler_wr0_rb: u32,
+    pub ist_filler_restored: u32,
+    pub dis_ext0_before: u32,
+    pub dis_ext0_wr1_rb: u32,
+    pub dis_ext0_stat0_during: u32,
+    pub dis_ext0_opt0_during: u32,
+    pub dis_ext0_restored: u32,
+    pub dis_ext0_stat0_after: u32,
+    // Step C: RESENSE_NORMAL/RECORD/KFUSE + CMD_SENSE_CTRL(3) with SKIP_RECORDS=0
+    pub resense_cases: [Ga10xR21ResenseCase; GA10X_R21_RESENSE_CASES],
+    pub resense_case_count: u32,
+    // Step D1: Row 0x127 margin check at RD1=0x0001_0001
+    pub d1_rd1_rb: u32,
+    pub d1_row127_ok: [bool; 3],
+    pub d1_row127_val: [u32; 3],
+    // Step D2: Retry Round-20 Case 3 (CMD_READ at state 7) + continuous FUSERDATA
+    pub d2_rd2_rb: u32,
+    pub s7_attempts: u32,
+    pub s7_injected: bool,
+    pub s7_inject_poll: u32,
+    pub s7_cmd_after_inject: u32,
+    pub s7_fuserdata_after_inject: u32,
+    pub s7_states_mask: u32,
+    pub s7_polls: u32,
+    pub s7_fuserdata_changed: bool,
+    pub s7_fuserdata_first_diff: u32,
+    pub s7_saw_dsov_zero: bool,
+    pub s7_saw_opt_zero: bool,
+    pub s7_saw_stat_zero: bool,
+    pub s7_dsov_end: u32,
+    pub s7_opt0_end: u32,
+    pub s7_opt1_end: u32,
+    pub s7_stat0_end: u32,
+    pub s7_stat1_end: u32,
+    // Step E: SECURITY_MONITOR_SCPM_CTRL bit 0 clear/restore (bit 31 always 0)
+    pub secmon_before: u32,
+    pub scpm_before: u32,
+    pub scpm_mon_before: u32,
+    pub pod_ctrl_before: u32,
+    pub pod_mon_before: u32,
+    pub scpm_ran: bool,
+    pub scpm_after_clr: u32,
+    pub secmon_after_clr: u32,
+    pub scpm_mon_after_clr: u32,
+    pub scpm_dsov_after: u32,
+    pub scpm_opt0_after: u32,
+    pub scpm_opt1_after: u32,
+    pub scpm_restored: u32,
+    // Final restored state (before Step F)
+    pub debugctrl_restored: u32,
+    pub addr_restored: u32,
+    pub rd1_restored: u32,
+    pub rd2_restored: u32,
+    pub ctrl_final: u32,
+    pub dsov_final: u32,
+    pub resense_final: u32,
+    pub opt0_final: u32,
+    pub opt1_final: u32,
+    pub stat0_final: u32,
+    pub stat1_final: u32,
+    pub positive_seen: bool,
+    pub restored_ok: bool,
+}
+
+/// Round-21 Step F (moderate-risk final step): `NV_FUSE_CLAMP_EN_RESET_CONTROL`
+/// (`0x825810`, stock 1, header init 0, PLM `0x823b14` stock-open `0xffffffff`).
+/// Executed after Steps A..E have been durably committed to `\loader.log`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR21ClampStep {
+    pub ran: bool,
+    pub plm_3b14: u32,
+    pub clamp_before: u32,
+    pub ctrl_before: u32,
+    pub crc_before: u32,
+    pub dsov_before: u32,
+    pub opt0_before: u32,
+    pub opt1_before: u32,
+    pub clamp_after_wr0: u32,
+    pub ctrl_imm: u32,
+    pub dsov_imm: u32,
+    pub opt0_imm: u32,
+    pub stat0_imm: u32,
+    pub ctrl_10ms: u32,
+    pub crc_10ms: u32,
+    pub dsov_10ms: u32,
+    pub resense_10ms: u32,
+    pub opt0_10ms: u32,
+    pub opt1_10ms: u32,
+    pub stat0_10ms: u32,
+    pub stat1_10ms: u32,
+    pub secmon_10ms: u32,
+    pub target_attempted: bool,
+    pub opt0_wr0_rb: u32,
+    pub opt1_wr0_rb: u32,
+    pub stat0_wr0_rb: u32,
+    pub stat1_wr0_rb: u32,
+    pub clamp_restored: u32,
+    pub ctrl_final: u32,
+    pub dsov_final: u32,
+    pub resense_final: u32,
+    pub opt0_final: u32,
+    pub opt1_final: u32,
+    pub stat0_final: u32,
+    pub stat1_final: u32,
+    pub positive: bool,
+    pub restored_ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR22PmbusSnapshot {
+    pub addr7: u8,
+    pub valid: bool,
+    pub ok_mask: u16,
+    pub status_byte: u8,    // 0x78
+    pub status_word: u16,   // 0x79
+    pub operation: u8,      // 0x01
+    pub write_protect: u8,  // 0x13
+    pub vout_mode: u8,      // 0x20
+    pub vout_command: u16,  // 0x21
+    pub vout_min: u16,      // 0x1f
+    pub vout_max: u16,      // 0x24
+    pub read_vout: u16,     // 0x8b
+    pub mfr_revision: u16,  // 0x9b
+    pub mfr_vboot: u16,     // 0xbb
+    pub mfr_vr_cfg1: u16,   // 0xe1 (bit 4 = VID_CTRL_MODE)
+    pub mfr_vr_cfg2: u16,   // 0xe2
+}
+
+/// Round-22 strictly read-only hardware recon probe:
+/// 1) 12 fuse-clock / security-monitor option shadows;
+/// 2) NV_PJTAG window (`0xC800..=0xC84C`) + `0xC000..=0xCFFC` non-poison scan;
+/// 3) NV_PGC6_SCI windows (`0x118400..=0x1185FC`, `0x118F00..=0x118FFC`);
+/// 4) NV_PMGR_I2C2 (`0xD7A8`, `0xD040..=0xD054`), NV_THERM_VID (`0x20324/40/44`),
+///    and zero-VRM-write bit-bang I2C2 scan + PMBus Read Byte/Word telemetry.
+/// Host phase separately reads AMD FCH EGPIO95/EGPIO26 (`0xFED8_167C`/`0xFED8_1568`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR22ReconProbe {
+    pub ran: bool,
+    pub clk_fuses: [u32; 12],
+    // NV_PJTAG
+    pub pjtag_words: [u32; GA10X_PJTAG_WORDS],
+    pub pjtag_page_nonpoison: u32,
+    pub pjtag_extra_count: u32,
+    pub pjtag_extra_addrs: [u32; 8],
+    pub pjtag_extra_vals: [u32; 8],
+    // NV_PGC6_SCI
+    pub sci_plm_f78: u32,
+    pub sci_plm_ff4: u32,
+    pub sci_plm_ff8: u32,
+    pub sci_plm_ffc: u32,
+    pub sci_lo_nonpoison: u32,
+    pub sci_lo_sample_count: u32,
+    pub sci_lo_addrs: [u32; GA10X_R22_MAX_SAMPLES],
+    pub sci_lo_vals: [u32; GA10X_R22_MAX_SAMPLES],
+    pub sci_hi_nonpoison: u32,
+    pub sci_hi_sample_count: u32,
+    pub sci_hi_addrs: [u32; GA10X_R22_MAX_SAMPLES],
+    pub sci_hi_vals: [u32; GA10X_R22_MAX_SAMPLES],
+    // NV_PMGR_I2C2 + NV_THERM_VID
+    pub plm_d7a8: u32,
+    pub plm_d7d8: u32,
+    pub i2c2_regs: [u32; 6], // 0xd040..=0xd054
+    pub therm_vid_plm: u32,
+    pub therm_vid0_pwm: u32,
+    pub therm_vid1_pwm: u32,
+    pub i2c_scan_ran: bool,
+    pub i2c_ovr_idle_rb: u32,
+    pub i2c_ovr_scl_low_rb: u32,
+    pub i2c_bus_controllable: bool,
+    pub i2c_acked_count: u32,
+    pub i2c_acked_addrs: [u8; GA10X_R22_MAX_I2C_DEVS],
+    pub pmbus_count: u32,
+    pub pmbus: [Ga10xR22PmbusSnapshot; GA10X_R22_MAX_PMBUS_SLAVES],
+    pub i2c_ovr_restored: u32,
+    pub restored_ok: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR23VrmSlot {
+    pub addr7: u8,
+    pub pre_ok: bool,
+    pub cfg1_before: u16,
+    pub pmbus_mode_before: bool,
+    pub vcmd_before: u16,
+    pub rvout_before: u16,
+    pub wp_before: u8,
+    pub ov_lim: u16,        // 0x40 read-only
+    pub uv_lim: u16,        // 0x44 read-only
+    pub uv_resp: u8,        // 0x45 read-only
+    pub st_before: u16,     // 0x79 read-only
+    pub write_attempted: bool,
+    pub write_acked: bool,
+    pub vcmd_test: u16,
+    pub vcmd_after_wr: u16,
+    pub rvout_after_wr: u16,
+    pub write_latched: bool,
+    pub restore_acked: bool,
+    pub vcmd_restored: u16,
+    pub rvout_restored: u16,
+    pub st_after: u16,
+    pub slot_restored_ok: bool,
+}
+
+/// Round-23 zero-voltage-change PMBus writability test on FE NVVDD (`0x25`)
+/// and MSVDD (`0x27`). Writes ONLY `VOUT_COMMAND (0x21)` by `-2` LSB (-12.5 mV
+/// nominal) while strictly gated on `MFR_VR_CONFIG1 (0xE1) bit 4 == 0`
+/// (PWM-VID mode, so actual rail voltage cannot change), reads back `0x21`
+/// and `READ_VOUT (0x8B)`, then immediately restores `0x21`. Never writes
+/// `0x26` (FBVDDQ, which is in PMBus mode), `0x04`, `0xE1`, `0xBB`, or EEPROM.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ga10xR23VrmWrProbe {
+    pub ran: bool,
+    pub plm_d7a8: u32,
+    pub ovr_before: u32,
+    pub ovr_idle_rb: u32,
+    pub ovr_scl_low_rb: u32,
+    pub controllable: bool,
+    pub slots: [Ga10xR23VrmSlot; 2], // [0]=0x25 NVVDD, [1]=0x27 MSVDD
+    pub ovr_restored: u32,
+    pub restored_ok: bool,
+}
+
 /// TPC unlock/lock-back options. Deliberately no PCI ID field/gate: the
 /// stage identifies the part from PMC_BOOT_0's die ID and the actual
 /// STATUS/OPT/CTRL/DEFECTIVE registers it reads. Unknown dies refuse at
@@ -2907,6 +3830,59 @@ impl AdaFuseProbe {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TpcEditOptions {
     pub config: TpcEditConfig,
+    /// Opt-in GA10x fuse-controller diagnostic (`\tx-ga10x-sense-probe.txt`):
+    /// runs the read-class controller probe (`CMD_READ` row 0 + `DEBUGCTRL`
+    /// bit5/bit22 + reversible `0x821058` test) and attempts `CMD_SENSE_CTRL`
+    /// (`FUSE_CTRL=3`) even when `SECURE_FUSE_RESENSE_DISABLE` still reads 1.
+    /// Never writes `FUSE_WDATA` or issues `CMD_WRITE`.
+    pub ga10x_sense_probe: bool,
+    /// Opt-in GA10x-only host probe (`\tx-ga10x-dbgprobe.txt`): bit-0
+    /// write/readback/restore of the Row-0/1 debug override enables
+    /// (`0x820148`, `0x820e20`) on top of the normal payload state, then
+    /// stop before any TPC target or sense code. It never writes FUSE_WDATA,
+    /// FUSE_CTRL, or a TPC/OPT target shadow.
+    pub ga10x_dbg_probe: bool,
+    /// Optional second opt-in (`\tx-ga10x-reshift-probe.txt`, effective only
+    /// with the dbgprobe marker): try setting CYA.SW_TRIGGER and the
+    /// `RESHIFT_GPC_RAIL.TRIGGER` bit, poll its status, then restore both.
+    /// This touches a different, undocumented hardware block; default off.
+    pub ga10x_reshift_probe: bool,
+    /// Opt-in GA10x-only `PRIV2INTFC` probe (`\tx-ga10x-priv2-probe.txt`).
+    /// Requires the gate-opening payload state (`DEBUGCTRL_PLM` open); tests
+    /// `PRIV2INTFC=2/3` and bounded FUSECTRL polling, then restores. No TPC
+    /// target write, FUSE_WDATA, FUSE_CTRL command, or OTP write.
+    pub ga10x_priv2_probe: bool,
+    /// Opt-in GA10x-only residual probe (`\tx-ga10x-ro-probe.txt`): a
+    /// read-only RIR/FUSETESTRDATA/test-row scan plus a bounded RESHIFT
+    /// software-trigger test. It also runs the reversible debug-override
+    /// bit-0 checks. No TPC target, FUSE_WDATA, non-READ FUSE_CTRL, or OTP.
+    pub ga10x_ro_probe: bool,
+    /// Opt-in GA10x-only mid-resense TOCTOU probe
+    /// (`\tx-ga10x-toctou-probe.txt`): forces `DEBUGCTRL=0x7880` resense with
+    /// stretched FUSETIME_RD2 and attempts writes to OPT_TPC_GPC0/1 while the
+    /// fuse FSM is busy. Volatile; no OTP/FUSE_WDATA/CMD_WRITE. Target OPT
+    /// writes are the exploit attempt and are not unwound if they land.
+    pub ga10x_toctou_probe: bool,
+    /// Opt-in GA10x-only `PRIV2INTFC` pulse -> target write probe
+    /// (`\tx-ga10x-p2t-probe.txt`). Volatile; no OTP/FUSE_WDATA/CMD_WRITE.
+    pub ga10x_p2t_probe: bool,
+    /// Opt-in GA10x-only mid-sense command injection probe
+    /// (`\tx-ga10x-midcmd-probe.txt`). Volatile; no OTP/CMD_WRITE.
+    pub ga10x_midcmd_probe: bool,
+    /// Opt-in GA10x-only Round-21 volatile closure probe
+    /// (`\tx-ga10x-r21-probe.txt`): Steps A..E (DEBUGCTRL undoc bits,
+    /// unaliased OPT_IST + DISABLE_EXTEND, RESENSE+CMD_SENSE_CTRL with
+    /// SKIP_RECORDS=0, Row 0x127 margin + state-7 CMD_READ retry, SCPM bit0)
+    /// followed in host phase (after log commit) by Step F CLAMP_EN_RESET_CONTROL.
+    pub ga10x_r21_probe: bool,
+    /// Opt-in GA10x-only Round-22 read-only hardware recon probe
+    /// (`\tx-ga10x-r22-recon.txt`): fuse-clock shadows, NV_PJTAG, NV_PGC6_SCI,
+    /// PMGR_I2C2 read-only PMBus scan, and UEFI AMD FCH EGPIO95/EGPIO26 reads.
+    pub ga10x_r22_recon: bool,
+    /// Opt-in GA10x-only Round-23 zero-voltage-change PMBus writability test
+    /// (`\tx-ga10x-r23-vrmwr.txt`) on `0x25` (NVVDD) and `0x27` (MSVDD) in
+    /// PWM-VID mode (`E1h bit 4 == 0`). Zero voltage change; restores `0x21`.
+    pub ga10x_r23_vrmwr: bool,
 }
 
 /// Read-only snapshot of the PRI ringmaster + GR/ring topology words.
@@ -3103,6 +4079,15 @@ pub struct TpcEditReport {
     pub resense_cleared_for_sense: bool,
     pub resense_restore_ok: Option<bool>,
     pub ada_probe: AdaFuseProbe,
+    pub ga10x_dbg_probe: Ga10xDbgProbe,
+    pub ga10x_priv2_probe: Ga10xPriv2Probe,
+    pub ga10x_ro_probe: Ga10xRoProbe,
+    pub ga10x_toctou_probe: Ga10xToctouProbe,
+    pub ga10x_p2t_probe: Ga10xP2TProbe,
+    pub ga10x_midcmd_probe: Ga10xMidCmdProbe,
+    pub ga10x_r21_probe: Ga10xR21Probe,
+    pub ga10x_r22_recon: Ga10xR22ReconProbe,
+    pub ga10x_r23_vrmwr: Ga10xR23VrmWrProbe,
     pub non_overridable_after: [u32; TPC_NON_OVERRIDABLE_COUNT],
     pub non_overridable_dropped: u32,
     pub restore_failures: [TpcShadowFailure; TPC_MAX_LOGGED_RESTORE_FAILURES],
@@ -3211,6 +4196,15 @@ impl TpcEditReport {
             resense_cleared_for_sense: false,
             resense_restore_ok: None,
             ada_probe: AdaFuseProbe::default(),
+            ga10x_dbg_probe: Ga10xDbgProbe::default(),
+            ga10x_priv2_probe: Ga10xPriv2Probe::default(),
+            ga10x_ro_probe: Ga10xRoProbe::default(),
+            ga10x_toctou_probe: Ga10xToctouProbe::default(),
+            ga10x_p2t_probe: Ga10xP2TProbe::default(),
+            ga10x_midcmd_probe: Ga10xMidCmdProbe::default(),
+            ga10x_r21_probe: Ga10xR21Probe::default(),
+            ga10x_r22_recon: Ga10xR22ReconProbe::default(),
+            ga10x_r23_vrmwr: Ga10xR23VrmWrProbe::default(),
             non_overridable_after: [0; TPC_NON_OVERRIDABLE_COUNT],
             non_overridable_dropped: 0,
             restore_failures: [TpcShadowFailure { offset: 0, pre: 0, after: 0 };
@@ -3253,11 +4247,64 @@ fn map_fuse_cmd_error(e: Error) -> TpcEditError {
 fn probe_ada_fuse_controller(
     io: &mut impl CmpIo,
     bank: &TpcBank,
+    shadows: &mut [u32; FUSE_SHADOW_COUNT],
     report: &mut TpcEditReport,
 ) -> Result<(), TpcEditError> {
     let orig_dbg = report.debugctrl_before;
+    let entry_ctrl_before_drain = report.ada_probe.ctrl_entry_before_drain;
+    let entry_ctrl_drained = report.ada_probe.ctrl_entry_drained;
+    let pre_post_diff_count = report.ada_probe.pre_post_diff_count;
+    let pre_post_diffs = report.ada_probe.pre_post_diffs;
+    let r7_entry_dbg = report.ada_probe.r7_entry_dbg;
+    let r7_entry_addr = report.ada_probe.r7_entry_addr;
+    let r7_entry_rdata = report.ada_probe.r7_entry_rdata;
+    let r7_entry_priv2 = report.ada_probe.r7_entry_priv2;
+    let r7_entry_ovr0 = report.ada_probe.r7_entry_ovr0;
+    let r7_entry_ovr1 = report.ada_probe.r7_entry_ovr1;
+    let r7_entry_stat0 = report.ada_probe.r7_entry_stat0;
+    let r7_entry_stat1 = report.ada_probe.r7_entry_stat1;
+    let r7_priv2_cleared = report.ada_probe.r7_priv2_cleared;
+    let r7_ovr0_restored = report.ada_probe.r7_ovr0_restored;
+    let r7_ovr1_restored = report.ada_probe.r7_ovr1_restored;
+    let r7_pl0_ovr0_rb = report.ada_probe.r7_pl0_ovr0_rb;
+    let r7_pl0_ovr0_stat0 = report.ada_probe.r7_pl0_ovr0_stat0;
+    let r7_rir_read = report.ada_probe.r7_rir_read;
+    let r7_rir_rows = report.ada_probe.r7_rir_rows;
+    let r8_entry_iff_sw = report.ada_probe.r8_entry_iff_sw;
+    let r8_entry_rd1 = report.ada_probe.r8_entry_rd1;
+    let r8_entry_rd2 = report.ada_probe.r8_entry_rd2;
+    let r8_entry_sec_mon = report.ada_probe.r8_entry_sec_mon;
+    let r8_entry_quadro = report.ada_probe.r8_entry_quadro;
+    let r8_entry_readout0 = report.ada_probe.r8_entry_readout0;
     let mut p = AdaFuseProbe::default();
     p.ran = true;
+    p.ctrl_entry_before_drain = entry_ctrl_before_drain;
+    p.ctrl_entry_drained = entry_ctrl_drained;
+    p.pre_post_diff_count = pre_post_diff_count;
+    p.pre_post_diffs = pre_post_diffs;
+    p.r7_entry_dbg = r7_entry_dbg;
+    p.r7_entry_addr = r7_entry_addr;
+    p.r7_entry_rdata = r7_entry_rdata;
+    p.r7_entry_priv2 = r7_entry_priv2;
+    p.r7_entry_ovr0 = r7_entry_ovr0;
+    p.r7_entry_ovr1 = r7_entry_ovr1;
+    p.r7_entry_stat0 = r7_entry_stat0;
+    p.r7_entry_stat1 = r7_entry_stat1;
+    p.r7_priv2_cleared = r7_priv2_cleared;
+    p.r7_ovr0_restored = r7_ovr0_restored;
+    p.r7_ovr1_restored = r7_ovr1_restored;
+    p.r7_pl0_ovr0_rb = r7_pl0_ovr0_rb;
+    p.r7_pl0_ovr0_stat0 = r7_pl0_ovr0_stat0;
+    p.r7_rir_read = r7_rir_read;
+    p.r7_rir_rows = r7_rir_rows;
+    p.r8_entry_iff_sw = r8_entry_iff_sw;
+    p.r8_entry_rd1 = r8_entry_rd1;
+    p.r8_entry_rd2 = r8_entry_rd2;
+    p.r8_entry_sec_mon = r8_entry_sec_mon;
+    p.r8_entry_quadro = r8_entry_quadro;
+    p.r8_entry_readout0 = r8_entry_readout0;
+    p.pri_src_iso_en = io.read32(ADA_FUSE_OPT_SECURE_PRI_SRC_ISO_EN);
+    p.sbfe_ga10x = io.read32(ADA_FUSE_OPT_SBFE_GA10X);
     p.fuse_ctrl_before = io.read32(bank.fuse_ctrl);
     let addr_before = io.read32(ADA_FUSE_ADDR);
     p.fuse_addr_before = addr_before;
@@ -3403,9 +4450,372 @@ fn probe_ada_fuse_controller(
         p.fuse_addr_restored = addr_before;
     }
 
+    // GA10x Round-5 documented controller probes (strictly read/sense class;
+    // zero FUSE_WDATA writes, zero CMD_WRITE). Tests whether DEBUGCTRL accepts
+    // RWL (bit 1) or SKIP_RECORDS (bit 7) under DEBUGCTRL_PLM=0xffffffff, and
+    // whether PRIV2INTFC=1 (0x820028) triggers a fuse re-sense when
+    // SECURE_FUSE_RESENSE_DISABLE=1.
+    p.priv2_restored = p.priv2intfc;
+    p.priv2_dsov_after = p.disable_sw_override;
+    if error.is_none() && bank.kind == TpcBankKind::Ga10x {
+        io.write32(bank.fuse_debugctrl, orig_dbg | FUSE_DEBUGCTRL_RWL);
+        p.dbg_rwl_rb = io.read32(bank.fuse_debugctrl);
+        io.write32(bank.fuse_debugctrl, orig_dbg);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+
+        io.write32(bank.fuse_debugctrl, orig_dbg | FUSE_DEBUGCTRL_SKIP_RECORDS);
+        p.dbg_skip_rb = io.read32(bank.fuse_debugctrl);
+        io.write32(bank.fuse_debugctrl, orig_dbg);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+
+        // Round 6: when DEBUGCTRL.SKIP_RECORDS (0x80) actually latched (observed
+        // live on GA102 3080 Ti Round 5), probe whether SKIP_RECORDS affects:
+        //  1. CMD_READ of FF floorsweep record row 0x124,
+        //  2. CMD_SENSE_CTRL (0x3) — strictly read/sense class, restoring stock
+        //     FF shadows via normal CMD_SENSE_CTRL if any shadow changed,
+        //  3. PRIV2INTFC=1 (0x820028) while SKIP_RECORDS is set.
+        if (p.dbg_skip_rb & FUSE_DEBUGCTRL_SKIP_RECORDS) != 0 {
+            // (1) CMD_READ row 0x124 at orig_dbg vs orig_dbg|SKIP_RECORDS.
+            io.write32(ADA_FUSE_ADDR, 0x124);
+            let (r_base, _) =
+                fuse_cmd_at_trace(io, bank.fuse_ctrl, bank.fuse_wdata, ADA_FUSE_CMD_READ);
+            if let Ok(v) = r_base {
+                p.skip_row124_base = v;
+            }
+            io.write32(bank.fuse_debugctrl, orig_dbg | FUSE_DEBUGCTRL_SKIP_RECORDS);
+            io.write32(ADA_FUSE_ADDR, 0x124);
+            let (r_armed, _) =
+                fuse_cmd_at_trace(io, bank.fuse_ctrl, bank.fuse_wdata, ADA_FUSE_CMD_READ);
+            if let Ok(v) = r_armed {
+                p.skip_row124_armed = v;
+            }
+            io.write32(ADA_FUSE_ADDR, addr_before);
+            p.fuse_addr_restored = io.read32(ADA_FUSE_ADDR);
+
+            // (2) CMD_SENSE_CTRL (3) while SKIP_RECORDS is armed.
+            for (index, slot) in shadows.iter_mut().enumerate() {
+                *slot = io.read32(bank.shadow_start + (index as u32) * 4);
+            }
+            io.write32(bank.fuse_debugctrl, orig_dbg | FUSE_DEBUGCTRL_SKIP_RECORDS);
+            let (s_res, t) =
+                fuse_cmd_at_trace(io, bank.fuse_ctrl, bank.fuse_wdata, FUSE_CTRL_CMD_SENSE_CTRL);
+            p.skip_sense_after = t.ctrl_after_cmd;
+            p.skip_sense_idle = t.ctrl_at_idle;
+            p.skip_sense_nonidle = t.saw_nonidle;
+            p.skip_sense_polls = t.polls;
+            if let Err(e) = s_res {
+                error = Some(match e {
+                    Error::WdataNonZero => TpcEditError::WdataNonZero,
+                    _ => TpcEditError::SenseFailed,
+                });
+            }
+            p.skip_sense_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+            p.skip_sense_tpc1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+            p.skip_sense_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            let mut changed = 0u32;
+            for (index, &before) in shadows.iter().enumerate() {
+                let now = io.read32(bank.shadow_start + (index as u32) * 4);
+                if now != before {
+                    changed += 1;
+                }
+            }
+            p.skip_sense_changed = changed;
+            p.skip_sense_restored_tpc0 = p.skip_sense_tpc0;
+            if changed != 0 {
+                // Restore stock FF-record shadows immediately by clearing
+                // SKIP_RECORDS and re-running normal CMD_SENSE_CTRL (never
+                // leaving skipped FF Device-ID / binning shadows for the OS).
+                io.write32(bank.fuse_debugctrl, orig_dbg);
+                let _ = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    FUSE_CTRL_CMD_SENSE_CTRL,
+                );
+                p.skip_sense_restored_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+            }
+
+            // (3) PRIV2INTFC=1 while SKIP_RECORDS is armed.
+            if error.is_none() && !bad(p.priv2intfc) && p.priv2intfc == 0 {
+                io.write32(bank.fuse_debugctrl, orig_dbg | FUSE_DEBUGCTRL_SKIP_RECORDS);
+                io.write32(ADA_FUSE_PRIV2INTFC, ADA_FUSE_PRIV2INTFC_START_DATA);
+                p.skip_priv2_wr1_rb = io.read32(ADA_FUSE_PRIV2INTFC);
+                let mut saw_nonidle = false;
+                for i in 0..5000u32 {
+                    io.delay_us(10);
+                    let c = io.read32(bank.fuse_ctrl);
+                    if poison(c) {
+                        error = Some(TpcEditError::SenseFailed);
+                        break;
+                    }
+                    if (c & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE {
+                        saw_nonidle = true;
+                    } else if i >= 5 {
+                        break;
+                    }
+                }
+                p.skip_priv2_nonidle = saw_nonidle;
+                if io.read32(ADA_FUSE_PRIV2INTFC) != p.priv2intfc {
+                    io.write32(ADA_FUSE_PRIV2INTFC, p.priv2intfc);
+                }
+            }
+
+            io.write32(bank.fuse_debugctrl, orig_dbg);
+            p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+        }
+
+        if !bad(p.priv2intfc) && p.priv2intfc == 0 {
+            io.write32(ADA_FUSE_PRIV2INTFC, ADA_FUSE_PRIV2INTFC_START_DATA);
+            p.priv2_wr1_rb = io.read32(ADA_FUSE_PRIV2INTFC);
+            let mut ctrl_now = io.read32(bank.fuse_ctrl);
+            p.priv2_ctrl_after = ctrl_now;
+            let mut saw_nonidle =
+                !poison(ctrl_now) && (ctrl_now & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE;
+            let mut polls = 0u32;
+            for i in 0..5000u32 {
+                io.delay_us(10);
+                polls = i + 1;
+                ctrl_now = io.read32(bank.fuse_ctrl);
+                if poison(ctrl_now) {
+                    error = Some(TpcEditError::SenseFailed);
+                    break;
+                }
+                if (ctrl_now & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE {
+                    saw_nonidle = true;
+                } else if i >= 5 {
+                    break;
+                }
+            }
+            p.priv2_ctrl_idle = ctrl_now;
+            p.priv2_saw_nonidle = saw_nonidle;
+            p.priv2_polls = polls;
+            p.priv2_dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            if io.read32(ADA_FUSE_PRIV2INTFC) != p.priv2intfc {
+                io.write32(ADA_FUSE_PRIV2INTFC, p.priv2intfc);
+            }
+            p.priv2_restored = io.read32(ADA_FUSE_PRIV2INTFC);
+        }
+
+        // Round 8 GA102 controller probes (real ga102_dev_fuse.h bits,
+        // strictly volatile/read-sense class, zero FUSE_WDATA/CMD_WRITE):
+        // (1) Bit-by-bit latch map across all 11 defined DEBUGCTRL bits.
+        if error.is_none() {
+            let mut latched = 0u32;
+            const REAL_BITS: [u32; 11] = [
+                0x0000_0001, // MARGIN_READ
+                0x0000_0004, // TRCS
+                0x0000_0008, // AT1
+                0x0000_0010, // AT0
+                0x0000_0080, // SKIP_RECORDS_DATA
+                0x0000_0800, // RESENSE_NORMAL_DATA
+                0x0000_1000, // RESENSE_FPF_DATA
+                0x0000_2000, // RESENSE_RECORD_DATA
+                0x0000_4000, // RESENSE_KFUSE_DATA
+                0x0000_8000, // PMARGIN_READ[0]
+                0x0001_0000, // PMARGIN_READ[1]
+            ];
+            for &bit in &REAL_BITS {
+                io.write32(bank.fuse_debugctrl, orig_dbg | bit);
+                let rb = io.read32(bank.fuse_debugctrl);
+                if !bad(rb) && (rb & bit) != 0 {
+                    latched |= bit;
+                }
+                io.write32(bank.fuse_debugctrl, orig_dbg);
+            }
+            p.r8_pl0_dbg_latched_mask = latched;
+
+            // (2) IFF_SW_FUSING (0x820088) reversible latch test.
+            let iff_sw_before = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+            if !bad(iff_sw_before) {
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+                p.r8_pl0_iff_sw_rb = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, iff_sw_before);
+            } else {
+                p.r8_pl0_iff_sw_rb = iff_sw_before;
+            }
+
+            // (3) Round 9: Sweep real GA102 sense-margin and analog-test bits
+            // with VALID stock FUSETIME (never writing 0 to FUSETIME_RD1/RD2,
+            // which stalls FUSE_CTRL in STATE_READ_HOLD 0x08!).
+            // Masks tested on Row 0 (security/DSOV) and Row 0x124 (FF TPC):
+            //   [0] MARGIN_READ (0x00001)
+            //   [1] PMARGIN=1   (0x08000)
+            //   [2] PMARGIN=2   (0x10000)
+            //   [3] PMARGIN=3 + MARGIN_READ (0x18001)
+            //   [4] TRCS|AT1|AT0 (0x0001c)
+            //   [5] ALL defined (0x1f89d)
+            p.r8_pl0_rd1_zero_rb = io.read32(ADA_FUSE_FUSETIME_RD1);
+            p.r8_pl0_rd2_zero_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+            const SWEEP_MASKS: [u32; 6] = [
+                0x0000_0001,
+                0x0000_8000,
+                0x0001_0000,
+                0x0001_8001,
+                0x0000_001c,
+                GA10X_DEBUGCTRL_ALL_DEFINED,
+            ];
+            for (idx, &mask) in SWEEP_MASKS.iter().enumerate() {
+                io.write32(bank.fuse_debugctrl, orig_dbg | mask);
+                io.write32(ADA_FUSE_ADDR, 0);
+                if let Ok(v) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    ADA_FUSE_CMD_READ,
+                )
+                .0
+                {
+                    p.r9_m_row0[idx] = v;
+                }
+                io.write32(ADA_FUSE_ADDR, 0x124);
+                if let Ok(v) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    ADA_FUSE_CMD_READ,
+                )
+                .0
+                {
+                    p.r9_m_row124[idx] = v;
+                }
+            }
+            p.r8_margin_row0 = p.r9_m_row0[3];
+            p.r8_margin_row124 = p.r9_m_row124[3];
+            io.write32(bank.fuse_debugctrl, orig_dbg);
+            if !bad(addr_before) {
+                io.write32(ADA_FUSE_ADDR, addr_before);
+                p.fuse_addr_restored = io.read32(ADA_FUSE_ADDR);
+            }
+
+            // (4) RESENSE_RECORD_DATA (bit 13) + SKIP_RECORDS (bit 7),
+            // RESENSE_NORMAL_DATA (bit 11) + SKIP_RECORDS, ALL 4 RESENSE bits
+            // + CMD_SENSE_CTRL + PRIV2INTFC=1, and IFF_SW_FUSING=1 + RESENSE.
+            // Strip SENSE_ZERO (0x20) and check readback before issuing
+            // CMD_SENSE_CTRL so we never fire a pre-snapshot Turing zero-sense
+            // when DEBUGCTRL_WR_SECURE pins bit 5 high.
+            let base_dbg = orig_dbg & !FUSE_DEBUGCTRL_SENSE_ZERO;
+            io.write32(
+                bank.fuse_debugctrl,
+                base_dbg | FUSE_DEBUGCTRL_SKIP_RECORDS | GA10X_DEBUGCTRL_RESENSE_RECORD,
+            );
+            let can_run_r9_sense =
+                (io.read32(bank.fuse_debugctrl) & FUSE_DEBUGCTRL_SENSE_ZERO) == 0;
+            if can_run_r9_sense {
+                let (_, t_rec) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    FUSE_CTRL_CMD_SENSE_CTRL,
+                );
+                p.r8_resense_rec_nonidle = t_rec.saw_nonidle;
+                p.r8_resense_rec_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+                p.r8_resense_rec_tpc1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+                p.r8_resense_rec_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                io.write32(bank.fuse_debugctrl, orig_dbg);
+
+                io.write32(
+                    bank.fuse_debugctrl,
+                    base_dbg | FUSE_DEBUGCTRL_SKIP_RECORDS | GA10X_DEBUGCTRL_RESENSE_NORMAL,
+                );
+                let (_, t_norm) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    FUSE_CTRL_CMD_SENSE_CTRL,
+                );
+                p.r8_resense_norm_nonidle = t_norm.saw_nonidle;
+                p.r8_resense_norm_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                io.write32(bank.fuse_debugctrl, orig_dbg);
+
+                // ALL 4 RESENSE_* + SKIP_RECORDS + CMD_SENSE_CTRL + PRIV2INTFC=1
+                let resense_all = FUSE_DEBUGCTRL_SKIP_RECORDS
+                    | GA10X_DEBUGCTRL_RESENSE_NORMAL
+                    | GA10X_DEBUGCTRL_RESENSE_FPF
+                    | GA10X_DEBUGCTRL_RESENSE_RECORD
+                    | GA10X_DEBUGCTRL_RESENSE_KFUSE;
+                io.write32(bank.fuse_debugctrl, base_dbg | resense_all);
+                let (_, t_all) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    FUSE_CTRL_CMD_SENSE_CTRL,
+                );
+                p.r9_resense_all_sense_nonidle = t_all.saw_nonidle;
+                if !bad(p.priv2intfc) && p.priv2intfc == 0 {
+                    io.write32(ADA_FUSE_PRIV2INTFC, ADA_FUSE_PRIV2INTFC_START_DATA);
+                    let mut saw = false;
+                    for i in 0..500u32 {
+                        let c = io.read32(bank.fuse_ctrl);
+                        if !poison(c) && (c & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE {
+                            saw = true;
+                        } else if i >= 5 {
+                            break;
+                        }
+                        io.delay_us(10);
+                    }
+                    p.r9_resense_all_priv2_nonidle = saw;
+                    io.write32(ADA_FUSE_PRIV2INTFC, 0);
+                }
+                p.r9_resense_all_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+                p.r9_resense_all_tpc1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+                p.r9_resense_all_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+
+                // IFF_SW_FUSING=1 + RESENSE_ALL + PRIV2INTFC=1 + CMD_SENSE_CTRL
+                if !bad(iff_sw_before) {
+                    io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+                    let (_, t_iff) = fuse_cmd_at_trace(
+                        io,
+                        bank.fuse_ctrl,
+                        bank.fuse_wdata,
+                        FUSE_CTRL_CMD_SENSE_CTRL,
+                    );
+                    let mut saw = t_iff.saw_nonidle;
+                    if !bad(p.priv2intfc) && p.priv2intfc == 0 {
+                        io.write32(ADA_FUSE_PRIV2INTFC, ADA_FUSE_PRIV2INTFC_START_DATA);
+                        for i in 0..500u32 {
+                            let c = io.read32(bank.fuse_ctrl);
+                            if !poison(c) && (c & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE {
+                                saw = true;
+                            } else if i >= 5 {
+                                break;
+                            }
+                            io.delay_us(10);
+                        }
+                        io.write32(ADA_FUSE_PRIV2INTFC, 0);
+                    }
+                    p.r9_iff_resense_nonidle = saw;
+                    p.r9_iff_resense_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                    p.r9_iff_resense_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+                    io.write32(GA10X_FUSE_IFF_SW_FUSING, iff_sw_before);
+                }
+            }
+            io.write32(bank.fuse_debugctrl, orig_dbg);
+            p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+
+            // (5) Reversible FEATURE_OVERRIDE_QUADRO (0x823808 -> 0x823814) test
+            // (already behind FEAT_PLM 0x823804 = 0xffffffff).
+            let q_before = io.read32(GA10X_FEAT_OVR_QUADRO);
+            if !bad(q_before) {
+                io.write32(GA10X_FEAT_OVR_QUADRO, GA10X_QUADRO_UNLOCK_TEST);
+                p.r8_quadro_wr_rb = io.read32(GA10X_FEAT_OVR_QUADRO);
+                p.r8_quadro_readout0 = io.read32(GA10X_FEAT_READOUT_0);
+                io.write32(GA10X_FEAT_OVR_QUADRO, q_before);
+                p.r8_quadro_restored = io.read32(GA10X_FEAT_OVR_QUADRO);
+            } else {
+                p.r8_quadro_wr_rb = q_before;
+                p.r8_quadro_readout0 = io.read32(GA10X_FEAT_READOUT_0);
+                p.r8_quadro_restored = q_before;
+            }
+            p.r8_sec_mon_after = io.read32(GA10X_FUSE_SECURITY_MONITOR);
+        }
+    }
+
     if error.is_none() {
         let mut restore_ok = p.fuse_addr_restored == p.fuse_addr_before
             && p.debugctrl_restored == orig_dbg;
+        if bank.kind == TpcBankKind::Ga10x && !bad(p.priv2intfc) && p.priv2intfc == 0 {
+            restore_ok &= p.priv2_restored == p.priv2intfc;
+        }
         if !bad(p.resense_disable) && p.resense_disable != u32::MAX {
             restore_ok &= p.resense_restored == p.resense_disable;
         }
@@ -3654,9 +5064,2456 @@ fn execute_ring_refresh(
     Err(TpcEditError::RingCountStale)
 }
 
+/// Round-15 read-only residual scan. Uses CMD_READ only (never CMD_WRITE or
+/// FUSE_WDATA), restores DEBUGCTRL/FUSEADDR, and returns whether the
+/// restoration verified cleanly. `gate_ready` requires the DEBUGCTRL_PLM gate,
+/// idle FUSE_CTRL, and FUSE_WDATA==0; otherwise it performs zero writes.
+fn probe_ga10x_ro_core(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) -> bool {
+    let plm_e0 = io.read32(GA10X_FUSE_DEBUGCTRL_PLM);
+    let plm_f8 = io.read32(GA10X_FUSE_FUSECTRL_PLM);
+    let entry_ctrl = io.read32(bank.fuse_ctrl);
+    let entry_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    let entry_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let entry_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let entry_debugctrl = io.read32(bank.fuse_debugctrl);
+    let entry_futest = io.read32(GA10X_FUSE_FUSETESTRDATA);
+    let entry_addr = io.read32(ADA_FUSE_ADDR);
+    let entry_rdata = io.read32(ADA_FUSE_DATA);
+    let entry_iff = io.read32(ADA_FUSE_IFF_RECORD);
+    let opt_base = bank.opt_tpc_gpc_disable;
+    let stat_base = bank.status_opt_tpc_gpc;
+    let fuse_wdata = io.read32(bank.fuse_wdata);
+
+    let dbg_valid = !bad(entry_debugctrl) && entry_debugctrl != u32::MAX;
+    let addr_valid = !bad(entry_addr) && entry_addr != u32::MAX;
+    let mut p = Ga10xRoProbe {
+        ran: true,
+        plm_e0,
+        plm_f8,
+        entry_ctrl,
+        entry_crc,
+        entry_dsov,
+        entry_resense,
+        entry_debugctrl,
+        entry_futest,
+        entry_addr,
+        entry_rdata,
+        entry_iff,
+        addr54: io.read32(GA10X_FUSE_ADDR54),
+        addr58: io.read32(GA10X_FUSE_ADDR58),
+        ..Ga10xRoProbe::default()
+    };
+    let mut restored_ok = true;
+    if !dbg_valid || !addr_valid || bad(entry_ctrl) || fuse_wdata != 0 {
+        restored_ok = false;
+    }
+    let gate_ready = gate_open(plm_e0)
+        && ga10x_fuse_ctrl_idle(entry_ctrl)
+        && fuse_wdata == 0
+        && dbg_valid
+        && addr_valid;
+    p.gate_ready = gate_ready;
+
+    if gate_ready {
+        // RIR selector residual: try DEBUGCTRL.RWL (bit 1) and report whether
+        // it latches; restore immediately. On this GA102 revision it has never
+        // latched, but the readback makes that conclusion explicit per boot.
+        p.rwl_write = entry_debugctrl | GA10X_RO_RWL;
+        io.write32(bank.fuse_debugctrl, p.rwl_write);
+        p.rwl_rb = io.read32(bank.fuse_debugctrl);
+        p.rwl_latched = (p.rwl_rb & GA10X_RO_RWL) != 0;
+        // If RWL actually latches, keep it armed while reading rows 0..7 so
+        // those reads are the RIR macro rows it selects. Always clear it again
+        // before the ordinary mid/high row scan.
+        if !p.rwl_latched {
+            io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        }
+
+        let mut cmd_abort = false;
+        for row in 0..GA10X_RO_RIR_ROWS {
+            io.write32(ADA_FUSE_ADDR, row as u32);
+            let (res, _) = fuse_cmd_at_trace(
+                io,
+                bank.fuse_ctrl,
+                bank.fuse_wdata,
+                ADA_FUSE_CMD_READ,
+            );
+            match res {
+                Ok(v) => {
+                    p.rir_rows[row] = v;
+                    if v != 0 {
+                        p.rir_nonzero = p.rir_nonzero.saturating_add(1);
+                    }
+                    if (v & 0xffff) != 0 {
+                        p.rir_nonzero_low16 = p.rir_nonzero_low16.saturating_add(1);
+                    }
+                }
+                Err(_) => {
+                    p.cmd_errors = p.cmd_errors.saturating_add(1);
+                    p.rir_rows[row] = 0xdead_beef;
+                    cmd_abort = true;
+                    break;
+                }
+            }
+        }
+        if p.rwl_latched {
+            io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        }
+
+        if !cmd_abort {
+            for (i, &row) in GA10X_RO_MID_ROWS.iter().enumerate() {
+                io.write32(ADA_FUSE_ADDR, row);
+                p.mid_row_addr_rb[i] = io.read32(ADA_FUSE_ADDR);
+                let (res, _) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    ADA_FUSE_CMD_READ,
+                );
+                match res {
+                    Ok(v) => p.mid_rows[i] = v,
+                    Err(_) => {
+                        p.cmd_errors = p.cmd_errors.saturating_add(1);
+                        p.mid_rows[i] = 0xdead_beef;
+                        cmd_abort = true;
+                    }
+                }
+                p.mid_row_futest[i] = io.read32(GA10X_FUSE_FUSETESTRDATA);
+                if cmd_abort {
+                    break;
+                }
+            }
+        }
+
+        if !cmd_abort {
+            let mut fnv = 0x811c_9dc5u32;
+            for row in GA10X_RO_HI_START..GA10X_RO_HI_START + GA10X_RO_HI_COUNT {
+                io.write32(ADA_FUSE_ADDR, row);
+                let (res, _) = fuse_cmd_at_trace(
+                    io,
+                    bank.fuse_ctrl,
+                    bank.fuse_wdata,
+                    ADA_FUSE_CMD_READ,
+                );
+                let v = match res {
+                    Ok(v) => v,
+                    Err(_) => {
+                        p.cmd_errors = p.cmd_errors.saturating_add(1);
+                        cmd_abort = true;
+                        break;
+                    }
+                };
+                if v != 0 {
+                    if p.hi_nonzero == 0 {
+                        p.hi_first_row = row;
+                        p.hi_first_val = v;
+                    }
+                    p.hi_nonzero = p.hi_nonzero.saturating_add(1);
+                }
+                if (v & 0xffff) != 0 {
+                    p.hi_nonzero_low16 = p.hi_nonzero_low16.saturating_add(1);
+                }
+                fnv ^= v;
+                fnv = fnv.wrapping_mul(0x0100_0193);
+            }
+            p.hi_fnv = fnv;
+        }
+
+        if !cmd_abort {
+            io.write32(ADA_FUSE_ADDR, entry_addr);
+            p.addr_restored = io.read32(ADA_FUSE_ADDR);
+
+            for (i, &mask) in GA10X_RO_MASKS.iter().enumerate() {
+                io.write32(bank.fuse_debugctrl, entry_debugctrl | mask);
+                let debugctrl_rb = io.read32(bank.fuse_debugctrl);
+                let futest_rdata = io.read32(GA10X_FUSE_FUSETESTRDATA);
+                p.mask_cases[i] = Ga10xRoMaskCase {
+                    mask,
+                    debugctrl_rb,
+                    futest_rdata,
+                };
+                p.mask_count = p.mask_count.saturating_add(1);
+                io.write32(bank.fuse_debugctrl, entry_debugctrl);
+            }
+
+            // Stock-timing margin row-0 read. No FUSETIME write is made.
+            p.margin_mask = GA10X_DEBUGCTRL_MARGIN_READ;
+            io.write32(bank.fuse_debugctrl, entry_debugctrl | p.margin_mask);
+            p.margin_debugctrl_rb = io.read32(bank.fuse_debugctrl);
+            io.write32(ADA_FUSE_ADDR, 0);
+            let (res, _) = fuse_cmd_at_trace(
+                io,
+                bank.fuse_ctrl,
+                bank.fuse_wdata,
+                ADA_FUSE_CMD_READ,
+            );
+            p.margin_ctrl = io.read32(bank.fuse_ctrl);
+            p.margin_row0 = match res {
+                Ok(v) => v,
+                Err(_) => {
+                    p.cmd_errors = p.cmd_errors.saturating_add(1);
+                    0xdead_beef
+                }
+            };
+            p.margin_futest = io.read32(GA10X_FUSE_FUSETESTRDATA);
+            io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        }
+    }
+
+    if dbg_valid {
+        io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+    }
+    if addr_valid {
+        io.write32(ADA_FUSE_ADDR, entry_addr);
+        p.addr_restored = io.read32(ADA_FUSE_ADDR);
+    }
+    p.ctrl_final = io.read32(bank.fuse_ctrl);
+    p.futest_final = io.read32(GA10X_FUSE_FUSETESTRDATA);
+    p.dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    p.resense_after = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    p.opt0_after = io.read32(opt_base);
+    p.opt1_after = io.read32(opt_base + 4);
+    p.stat0_after = io.read32(stat_base);
+    p.stat1_after = io.read32(stat_base + 4);
+    if (dbg_valid && p.debugctrl_restored != entry_debugctrl)
+        || (addr_valid && p.addr_restored != entry_addr)
+        || !ga10x_fuse_ctrl_idle(p.ctrl_final)
+    {
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+    report.ga10x_ro_probe = p;
+    restored_ok
+}
+
+/// Host-only GA102 debug-override probe. Writes bit 0 of each debug override
+/// enable, reads it back, immediately restores the baseline value, and only
+/// then optionally runs the separately opt-in RESHIFT software-trigger test.
+/// No TPC target shadow, FUSE_WDATA, or FUSE_CTRL is written here.
+fn probe_ga10x_dbg_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    reshift_requested: bool,
+    ro_requested: bool,
+    report: &mut TpcEditReport,
+) {
+    let mut restored_ok = true;
+    report.ga10x_dbg_probe.ran = true;
+    report.ga10x_dbg_probe.reshift_requested = reshift_requested;
+
+    let opt_plm = io.read32(GA10X_FUSE_OPT_PLM);
+    let dsov_before = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let en_sw_before = io.read32(bank.fuse_en_sw_override);
+    let resense_disable = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let feat_ovr_dis = io.read32(ADA_FUSE_OPT_FEATURE_FUSES_OVERRIDE_DISABLE);
+    let feat_before = io.read32(ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN);
+    let sw_before = io.read32(ADA_FUSE_OPT_DEBUG_SW_OVR_EN);
+
+    let mut feat_tested = false;
+    let mut feat_write = feat_before;
+    let mut feat_rb = feat_before;
+    let mut feat_stuck = false;
+    let mut feat_restored = feat_before;
+    if bad(feat_before) || feat_before == u32::MAX {
+        restored_ok = false;
+    } else {
+        feat_tested = true;
+        feat_write = feat_before | 1;
+        io.write32(ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, feat_write);
+        feat_rb = io.read32(ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN);
+        feat_stuck = feat_rb != feat_before;
+        io.write32(ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, feat_before);
+        feat_restored = io.read32(ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN);
+        if feat_restored != feat_before {
+            restored_ok = false;
+        }
+    }
+
+    let mut sw_tested = false;
+    let mut sw_write = sw_before;
+    let mut sw_rb = sw_before;
+    let mut sw_stuck = false;
+    let mut sw_restored = sw_before;
+    if bad(sw_before) || sw_before == u32::MAX {
+        restored_ok = false;
+    } else if restored_ok {
+        sw_tested = true;
+        sw_write = sw_before | 1;
+        io.write32(ADA_FUSE_OPT_DEBUG_SW_OVR_EN, sw_write);
+        sw_rb = io.read32(ADA_FUSE_OPT_DEBUG_SW_OVR_EN);
+        sw_stuck = sw_rb != sw_before;
+        io.write32(ADA_FUSE_OPT_DEBUG_SW_OVR_EN, sw_before);
+        sw_restored = io.read32(ADA_FUSE_OPT_DEBUG_SW_OVR_EN);
+        if sw_restored != sw_before {
+            restored_ok = false;
+        }
+    }
+
+    let dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let en_sw_after = io.read32(bank.fuse_en_sw_override);
+
+    if ro_requested && restored_ok {
+        if !probe_ga10x_ro_core(io, bank, report) {
+            restored_ok = false;
+        }
+    }
+
+    let mut rshift_wr_secure = 0;
+    let mut rshift_ran = false;
+    let mut rshift_plm = 0;
+    let mut rshift_cya_plm = 0;
+    let mut rshift_rail_before = 0;
+    let mut rshift_cya_before = 0;
+    let mut rshift_cya_write = 0;
+    let mut rshift_cya_rb = 0;
+    let mut rshift_cya_stuck = false;
+    let mut rshift_trigger_attempted = false;
+    let mut rshift_trigger_write = 0;
+    let mut rshift_rail_rb = 0;
+    let mut rshift_rail_after = 0;
+    let mut rshift_polls: u32 = 0;
+    let mut rshift_saw_not_done = false;
+    let mut rshift_rail_restored = 0;
+    let mut rshift_cya_restored = 0;
+
+    if reshift_requested && restored_ok {
+        rshift_ran = true;
+        rshift_wr_secure = io.read32(GA10X_FUSE_OPT_SECURE_RESHIFT_GPC_RAIL_WR_SECURE);
+        rshift_plm = io.read32(GA10X_FUSE_RESHIFT_PLM);
+        rshift_cya_plm = io.read32(GA10X_FUSE_RESHIFT_CYA_PLM);
+        rshift_rail_before = io.read32(GA10X_FUSE_RESHIFT_GPC_RAIL);
+        rshift_cya_before = io.read32(GA10X_FUSE_RESHIFT_GPC_CTRL_CYA);
+        rshift_rail_restored = rshift_rail_before;
+        rshift_cya_restored = rshift_cya_before;
+        if bad(rshift_rail_before)
+            || bad(rshift_cya_before)
+            || rshift_rail_before == u32::MAX
+            || rshift_cya_before == u32::MAX
+        {
+            restored_ok = false;
+        } else {
+            rshift_cya_write = rshift_cya_before | GA10X_FUSE_RSHIFT_SW_TRIGGER_EN;
+            io.write32(GA10X_FUSE_RESHIFT_GPC_CTRL_CYA, rshift_cya_write);
+            rshift_cya_rb = io.read32(GA10X_FUSE_RESHIFT_GPC_CTRL_CYA);
+            rshift_cya_stuck = rshift_cya_rb != rshift_cya_before;
+            if rshift_cya_rb == rshift_cya_write {
+                rshift_trigger_attempted = true;
+                rshift_trigger_write =
+                    rshift_rail_before | GA10X_FUSE_RSHIFT_TRIGGER_START;
+                io.write32(GA10X_FUSE_RESHIFT_GPC_RAIL, rshift_trigger_write);
+                rshift_rail_rb = io.read32(GA10X_FUSE_RESHIFT_GPC_RAIL);
+                rshift_rail_after = rshift_rail_rb;
+                // Bounded observation window: 500 * 20 us = 10 ms max.
+                for _ in 0..500u32 {
+                    rshift_polls = rshift_polls.saturating_add(1);
+                    let v = io.read32(GA10X_FUSE_RESHIFT_GPC_RAIL);
+                    rshift_rail_after = v;
+                    if !bad(v) && (v & GA10X_FUSE_RSHIFT_STATUS_MASK) == 0 {
+                        rshift_saw_not_done = true;
+                    }
+                    io.delay_us(20);
+                }
+                io.write32(GA10X_FUSE_RESHIFT_GPC_RAIL, rshift_rail_before);
+                rshift_rail_restored = io.read32(GA10X_FUSE_RESHIFT_GPC_RAIL);
+            }
+            io.write32(GA10X_FUSE_RESHIFT_GPC_CTRL_CYA, rshift_cya_before);
+            rshift_cya_restored = io.read32(GA10X_FUSE_RESHIFT_GPC_CTRL_CYA);
+            if rshift_cya_restored != rshift_cya_before
+                || rshift_rail_restored != rshift_rail_before
+            {
+                restored_ok = false;
+            }
+        }
+    }
+
+    // Populate the generic report fields the host logger and the error
+    // unwind use. en_sw_before is load-bearing on the error path: without it
+    // the unwind would compare EN_SW against zero and try to clear it.
+    report.en_sw_before = en_sw_before;
+    report.en_sw = en_sw_after;
+    report.dis_sw_override = dsov_after;
+    report.ada_resense_disable = resense_disable;
+    report.ada_fuse_ctrl = io.read32(bank.fuse_ctrl);
+    report.ada_debugctrl = io.read32(bank.fuse_debugctrl);
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+
+    let p = &mut report.ga10x_dbg_probe;
+    p.opt_plm = opt_plm;
+    p.dsov_before = dsov_before;
+    p.en_sw_before = en_sw_before;
+    p.resense_disable = resense_disable;
+    p.feat_ovr_dis = feat_ovr_dis;
+    p.feat_tested = feat_tested;
+    p.feat_before = feat_before;
+    p.feat_write = feat_write;
+    p.feat_rb = feat_rb;
+    p.feat_stuck = feat_stuck;
+    p.feat_restored = feat_restored;
+    p.sw_tested = sw_tested;
+    p.sw_before = sw_before;
+    p.sw_write = sw_write;
+    p.sw_rb = sw_rb;
+    p.sw_stuck = sw_stuck;
+    p.sw_restored = sw_restored;
+    p.dsov_after = dsov_after;
+    p.en_sw_after = en_sw_after;
+    p.rshift_ran = rshift_ran;
+    p.rshift_wr_secure = rshift_wr_secure;
+    p.rshift_plm = rshift_plm;
+    p.rshift_cya_plm = rshift_cya_plm;
+    p.rshift_rail_before = rshift_rail_before;
+    p.rshift_cya_before = rshift_cya_before;
+    p.rshift_cya_write = rshift_cya_write;
+    p.rshift_cya_rb = rshift_cya_rb;
+    p.rshift_cya_stuck = rshift_cya_stuck;
+    p.rshift_trigger_attempted = rshift_trigger_attempted;
+    p.rshift_trigger_write = rshift_trigger_write;
+    p.rshift_rail_rb = rshift_rail_rb;
+    p.rshift_rail_after = rshift_rail_after;
+    p.rshift_polls = rshift_polls;
+    p.rshift_saw_not_done = rshift_saw_not_done;
+    p.rshift_rail_restored = rshift_rail_restored;
+    p.rshift_cya_restored = rshift_cya_restored;
+    p.restored_ok = restored_ok;
+}
+
+fn ga10x_fuse_ctrl_idle(ctrl: u32) -> bool {
+    ((ctrl >> 16) & 0x1f) == 4 && (ctrl & 0x3) == 0
+}
+
+/// Bounded `PRIV2INTFC` transfer probe for GA102. Prior rounds wrote only
+/// `START_DATA` (bit 0). This stage tries bit 1 alone (`0x2`), then `0x3`
+/// (`START_DATA | SKIP_RECORDS`), then `0x3` with the documented DEBUGCTRL
+/// SKIP_RECORDS_DATA and margin+skip masks. It snapshots the fuse FSM and
+/// the two TPC OPT/STATUS words before/after each attempt, never writes a TPC
+/// target, FUSE_WDATA, FUSE_CTRL command, or OTP, and restores every control.
+fn probe_ga10x_priv2_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let plm_e0 = io.read32(GA10X_FUSE_DEBUGCTRL_PLM);
+    let plm_f4 = io.read32(GA10X_FUSE_FUSEWDATA_PLM);
+    let plm_f8 = io.read32(GA10X_FUSE_FUSECTRL_PLM);
+    let plm_fc = io.read32(GA10X_FUSE_OPT_PLM);
+    let entry_ctrl = io.read32(bank.fuse_ctrl);
+    let entry_record_done = (entry_ctrl >> 31) & 1;
+    let entry_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    let entry_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let entry_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let entry_en_sw = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    let entry_dbg = io.read32(ADA_FUSE_DEBUGCTRL);
+    let entry_priv2 = io.read32(ADA_FUSE_PRIV2INTFC);
+    let entry_sbfe = io.read32(ADA_FUSE_OPT_SBFE_GA10X);
+    let entry_priv_sec = io.read32(ADA_FUSE_OPT_PRIV_SEC_EN);
+    let entry_wsec = io.read32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE);
+    let opt_base = bank.opt_tpc_gpc_disable;
+    let stat_base = bank.status_opt_tpc_gpc;
+    let entry_opt0 = io.read32(opt_base);
+    let entry_opt1 = io.read32(opt_base + 4);
+    let entry_stat0 = io.read32(stat_base);
+    let entry_stat1 = io.read32(stat_base + 4);
+
+    let mut p = Ga10xPriv2Probe {
+        ran: true,
+        plm_e0,
+        plm_f4,
+        plm_f8,
+        plm_fc,
+        entry_ctrl,
+        entry_crc,
+        entry_dsov,
+        entry_resense,
+        entry_en_sw,
+        entry_debugctrl: entry_dbg,
+        entry_sbfe,
+        entry_priv_sec,
+        entry_wdata_sec: entry_wsec,
+        entry_opt0,
+        entry_opt1,
+        entry_stat0,
+        entry_stat1,
+        cases: [Ga10xPriv2Case::default(); GA10X_PRIV2_CASES],
+        restored_ok: true,
+        ..Ga10xPriv2Probe::default()
+    };
+    let mut restored_ok = true;
+    let mut positive_seen = false;
+
+    if gate_open(plm_e0) && ga10x_fuse_ctrl_idle(entry_ctrl) {
+        p.gate_ready = true;
+        let mut idx = 0usize;
+        while idx < GA10X_PRIV2_CASES {
+            if !ga10x_fuse_ctrl_idle(io.read32(bank.fuse_ctrl)) {
+                restored_ok = false;
+                break;
+            }
+            let (dbg_mask, priv2_write) = match idx {
+                0 => (0u32, 0x2u32),
+                1 => (0u32, 0x3u32),
+                2 => (GA10X_FUSE_DEBUGCTRL_SKIP_RECORDS, 0x3u32),
+                _ => (GA10X_FUSE_DEBUGCTRL_MARGIN_SKIP, 0x3u32),
+            };
+            if dbg_mask != 0 {
+                io.write32(ADA_FUSE_DEBUGCTRL, entry_dbg | dbg_mask);
+            }
+            let debugctrl_mask_rb = io.read32(ADA_FUSE_DEBUGCTRL);
+            io.write32(ADA_FUSE_PRIV2INTFC, priv2_write);
+            let priv2_rb = io.read32(ADA_FUSE_PRIV2INTFC);
+
+            let mut polls = 0u32;
+            let mut limit = GA10X_PRIV2_POLL_IDLE;
+            let mut saw_nonidle = false;
+            let mut states_mask = 0u32;
+            let mut saw_dsov_zero = false;
+            let mut saw_tpc_changed = false;
+            let mut saw_record_done = false;
+            while polls < limit {
+                let ctrl = io.read32(bank.fuse_ctrl);
+                let state = (ctrl >> 16) & 0x1f;
+                states_mask |= 1u32 << state;
+                if ((ctrl >> 31) & 1) != entry_record_done {
+                    saw_record_done = true;
+                }
+                if !ga10x_fuse_ctrl_idle(ctrl) {
+                    saw_nonidle = true;
+                    if limit < GA10X_PRIV2_POLL_ACTIVE {
+                        limit = GA10X_PRIV2_POLL_ACTIVE;
+                    }
+                }
+                if io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS) == 0 {
+                    saw_dsov_zero = true;
+                }
+                if io.read32(opt_base) != entry_opt0 || io.read32(opt_base + 4) != entry_opt1 {
+                    saw_tpc_changed = true;
+                }
+                polls = polls.saturating_add(1);
+                io.delay_us(20);
+            }
+
+            let ctrl_after = io.read32(bank.fuse_ctrl);
+            let crc_after = io.read32(ADA_FUSE_CRC_STATUS);
+            let dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            let resense_after = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+            let opt0_after = io.read32(opt_base);
+            let opt1_after = io.read32(opt_base + 4);
+            let stat0_after = io.read32(stat_base);
+            let stat1_after = io.read32(stat_base + 4);
+            let activity = saw_nonidle
+                || saw_record_done
+                || ctrl_after != entry_ctrl
+                || crc_after != entry_crc
+                || dsov_after != entry_dsov
+                || resense_after != entry_resense
+                || saw_dsov_zero
+                || saw_tpc_changed
+                || opt0_after != entry_opt0
+                || opt1_after != entry_opt1
+                || stat0_after != entry_stat0
+                || stat1_after != entry_stat1;
+            p.cases[idx] = Ga10xPriv2Case {
+                debug_mask: dbg_mask,
+                debugctrl_mask_rb,
+                priv2_write,
+                priv2_rb,
+                polls,
+                saw_nonidle,
+                states_mask,
+                ctrl_after,
+                crc_after,
+                dsov_after,
+                resense_after,
+                opt0_after,
+                opt1_after,
+                stat0_after,
+                stat1_after,
+                saw_dsov_zero,
+                saw_tpc_changed,
+                saw_record_done,
+                activity,
+            };
+            p.case_count = p.case_count.saturating_add(1);
+
+            // Restore the controls before deciding whether to continue.
+            if io.read32(ADA_FUSE_PRIV2INTFC) != entry_priv2 {
+                io.write32(ADA_FUSE_PRIV2INTFC, entry_priv2);
+            }
+            if io.read32(ADA_FUSE_DEBUGCTRL) != entry_dbg {
+                io.write32(ADA_FUSE_DEBUGCTRL, entry_dbg);
+            }
+            if !ga10x_fuse_ctrl_idle(io.read32(bank.fuse_ctrl)) {
+                restored_ok = false;
+                break;
+            }
+            if activity {
+                positive_seen = true;
+                break;
+            }
+            idx += 1;
+        }
+
+        // Direct test of the still-unwritten OPT gate bits. All are restored
+        // immediately; these writes are only attempted if the OPT PLM is open
+        // and the fuse FSM is idle. No CMD_WRITE or FUSE_WDATA is touched.
+        if !positive_seen
+            && restored_ok
+            && gate_open(plm_fc)
+            && ga10x_fuse_ctrl_idle(io.read32(bank.fuse_ctrl))
+        {
+            p.gate_tests_ran = true;
+            p.sbfe_write = 0;
+            io.write32(ADA_FUSE_OPT_SBFE_GA10X, 0);
+            p.sbfe_rb = io.read32(ADA_FUSE_OPT_SBFE_GA10X);
+            io.write32(ADA_FUSE_OPT_SBFE_GA10X, entry_sbfe);
+            p.sbfe_restored = io.read32(ADA_FUSE_OPT_SBFE_GA10X);
+            if p.sbfe_restored != entry_sbfe {
+                restored_ok = false;
+            }
+
+            p.priv_sec_write = 0;
+            io.write32(ADA_FUSE_OPT_PRIV_SEC_EN, 0);
+            p.priv_sec_rb = io.read32(ADA_FUSE_OPT_PRIV_SEC_EN);
+            io.write32(ADA_FUSE_OPT_PRIV_SEC_EN, entry_priv_sec);
+            p.priv_sec_restored = io.read32(ADA_FUSE_OPT_PRIV_SEC_EN);
+            if p.priv_sec_restored != entry_priv_sec {
+                restored_ok = false;
+            }
+
+            p.wdata_sec_write = 0;
+            io.write32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE, 0);
+            p.wdata_sec_rb = io.read32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE);
+            io.write32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE, entry_wsec);
+            p.wdata_sec_restored = io.read32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE);
+            if p.wdata_sec_restored != entry_wsec {
+                restored_ok = false;
+            }
+        }
+    }
+
+    if io.read32(ADA_FUSE_PRIV2INTFC) != entry_priv2 {
+        io.write32(ADA_FUSE_PRIV2INTFC, entry_priv2);
+    }
+    if io.read32(ADA_FUSE_DEBUGCTRL) != entry_dbg {
+        io.write32(ADA_FUSE_DEBUGCTRL, entry_dbg);
+    }
+    p.debugctrl_restored = io.read32(ADA_FUSE_DEBUGCTRL);
+    p.priv2_restored = io.read32(ADA_FUSE_PRIV2INTFC);
+    p.ctrl_final = io.read32(bank.fuse_ctrl);
+    p.final_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    p.final_opt0 = io.read32(opt_base);
+    p.final_opt1 = io.read32(opt_base + 4);
+    p.final_stat0 = io.read32(stat_base);
+    p.final_stat1 = io.read32(stat_base + 4);
+    p.final_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    p.final_en_sw = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    if p.debugctrl_restored != entry_dbg || p.priv2_restored != entry_priv2 {
+        restored_ok = false;
+    }
+    if !ga10x_fuse_ctrl_idle(p.ctrl_final) {
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+
+    // Populate the generic fields used by the error unwind.
+    report.en_sw_before = entry_en_sw;
+    report.en_sw = p.final_en_sw;
+    report.dis_sw_override = p.final_dsov;
+    report.ada_resense_disable = p.final_resense;
+    report.ada_fuse_ctrl = p.ctrl_final;
+    report.ga10x_priv2_probe = p;
+}
+
+/// Round-16 mid-resense TOCTOU probe. For each mode it forces the hardware
+/// resense self-trigger (`DEBUGCTRL=0x7880`, FUSETIME_RD2 stretched to 0x2000)
+/// and attempts direct host writes to the two TPC OPT disable shadows at a
+/// chosen point in the FUSE_CTRL state sequence. It samples DSOV, resense,
+/// OPT and STATUS throughout; target OPT writes are the exploit attempt and
+/// are intentionally not unwound. All controller/timing controls are restored.
+fn i2c_bb_set(io: &mut impl CmpIo, reg: u32, scl: bool, sda: bool) {
+    let val = 0x0000_0004u32 | if scl { 1 } else { 0 } | if sda { 2 } else { 0 };
+    io.write32(reg, val);
+}
+
+fn i2c_bb_wait_scl_high(io: &mut impl CmpIo, reg: u32) -> bool {
+    for _ in 0..50u32 {
+        let v = io.read32(reg);
+        if bad(v) {
+            return false;
+        }
+        if (v & 0x0000_0010) != 0 {
+            return true;
+        }
+        io.delay_us(5);
+    }
+    false
+}
+
+fn i2c_bb_start(io: &mut impl CmpIo, reg: u32) -> bool {
+    i2c_bb_set(io, reg, true, true);
+    io.delay_us(10);
+    if !i2c_bb_wait_scl_high(io, reg) {
+        return false;
+    }
+    i2c_bb_set(io, reg, true, false);
+    io.delay_us(10);
+    i2c_bb_set(io, reg, false, false);
+    io.delay_us(10);
+    true
+}
+
+fn i2c_bb_stop(io: &mut impl CmpIo, reg: u32) {
+    i2c_bb_set(io, reg, false, false);
+    io.delay_us(10);
+    i2c_bb_set(io, reg, true, false);
+    io.delay_us(10);
+    let _ = i2c_bb_wait_scl_high(io, reg);
+    i2c_bb_set(io, reg, true, true);
+    io.delay_us(10);
+}
+
+fn i2c_bb_write_byte(io: &mut impl CmpIo, reg: u32, byte: u8) -> bool {
+    for shift in (0..8).rev() {
+        let bit = ((byte >> shift) & 1) != 0;
+        i2c_bb_set(io, reg, false, bit);
+        io.delay_us(10);
+        i2c_bb_set(io, reg, true, bit);
+        io.delay_us(10);
+        if !i2c_bb_wait_scl_high(io, reg) {
+            return false;
+        }
+        i2c_bb_set(io, reg, false, bit);
+        io.delay_us(10);
+    }
+    // Release SDA and sample ACK (0 = ACK, 1 = NACK).
+    i2c_bb_set(io, reg, false, true);
+    io.delay_us(10);
+    i2c_bb_set(io, reg, true, true);
+    io.delay_us(10);
+    if !i2c_bb_wait_scl_high(io, reg) {
+        return false;
+    }
+    let ack = (io.read32(reg) & 0x0000_0020) == 0;
+    i2c_bb_set(io, reg, false, true);
+    io.delay_us(10);
+    ack
+}
+
+fn i2c_bb_read_byte(io: &mut impl CmpIo, reg: u32, send_ack: bool) -> Option<u8> {
+    i2c_bb_set(io, reg, false, true);
+    let mut out = 0u8;
+    for shift in (0..8).rev() {
+        io.delay_us(10);
+        i2c_bb_set(io, reg, true, true);
+        io.delay_us(10);
+        if !i2c_bb_wait_scl_high(io, reg) {
+            return None;
+        }
+        if (io.read32(reg) & 0x0000_0020) != 0 {
+            out |= 1u8 << shift;
+        }
+        i2c_bb_set(io, reg, false, true);
+    }
+    // Drive ACK (SDA=0) or NACK (SDA=1).
+    i2c_bb_set(io, reg, false, !send_ack);
+    io.delay_us(10);
+    i2c_bb_set(io, reg, true, !send_ack);
+    io.delay_us(10);
+    if !i2c_bb_wait_scl_high(io, reg) {
+        return None;
+    }
+    i2c_bb_set(io, reg, false, !send_ack);
+    io.delay_us(10);
+    i2c_bb_set(io, reg, false, true);
+    Some(out)
+}
+
+/// Zero-write address presence probe: sends `(addr7 << 1) | 1` (READ direction),
+/// clocks 1 dummy byte with NACK if ACKed so the slave releases SDA, then STOP.
+fn i2c_bb_probe_addr_ro(io: &mut impl CmpIo, reg: u32, addr7: u8) -> bool {
+    if !i2c_bb_start(io, reg) {
+        i2c_bb_stop(io, reg);
+        return false;
+    }
+    let ack = i2c_bb_write_byte(io, reg, (addr7 << 1) | 1);
+    if ack {
+        let _ = i2c_bb_read_byte(io, reg, false);
+    }
+    i2c_bb_stop(io, reg);
+    ack
+}
+
+/// Strictly read-only SMBus/PMBus Read Byte (`cmd` -> repeated START -> 1 byte).
+fn i2c_bb_pmbus_read_u8(io: &mut impl CmpIo, reg: u32, addr7: u8, cmd: u8) -> Option<u8> {
+    if !i2c_bb_start(io, reg) {
+        i2c_bb_stop(io, reg);
+        return None;
+    }
+    if !i2c_bb_write_byte(io, reg, addr7 << 1)
+        || !i2c_bb_write_byte(io, reg, cmd)
+        || !i2c_bb_start(io, reg)
+        || !i2c_bb_write_byte(io, reg, (addr7 << 1) | 1)
+    {
+        i2c_bb_stop(io, reg);
+        return None;
+    }
+    let b0 = i2c_bb_read_byte(io, reg, false);
+    i2c_bb_stop(io, reg);
+    b0
+}
+
+/// Strictly read-only SMBus/PMBus Read Word (`cmd` -> repeated START -> LE u16).
+fn i2c_bb_pmbus_read_u16(io: &mut impl CmpIo, reg: u32, addr7: u8, cmd: u8) -> Option<u16> {
+    if !i2c_bb_start(io, reg) {
+        i2c_bb_stop(io, reg);
+        return None;
+    }
+    if !i2c_bb_write_byte(io, reg, addr7 << 1)
+        || !i2c_bb_write_byte(io, reg, cmd)
+        || !i2c_bb_start(io, reg)
+        || !i2c_bb_write_byte(io, reg, (addr7 << 1) | 1)
+    {
+        i2c_bb_stop(io, reg);
+        return None;
+    }
+    let lo = i2c_bb_read_byte(io, reg, true);
+    let hi = match lo {
+        Some(_) => i2c_bb_read_byte(io, reg, false),
+        None => None,
+    };
+    i2c_bb_stop(io, reg);
+    match (lo, hi) {
+        (Some(l), Some(h)) => Some(u16::from_le_bytes([l, h])),
+        _ => None,
+    }
+}
+
+/// SMBus/PMBus Write Word (little-endian: low byte first, high byte second).
+/// Used ONLY for the gated `VOUT_COMMAND (0x21)` writability test while
+/// `MFR_VR_CONFIG1 (0xE1) bit 4 == 0` (PWM-VID mode).
+fn i2c_bb_pmbus_write_u16(io: &mut impl CmpIo, reg: u32, addr7: u8, cmd: u8, val: u16) -> bool {
+    let le = val.to_le_bytes();
+    if !i2c_bb_start(io, reg) {
+        i2c_bb_stop(io, reg);
+        return false;
+    }
+    let ok = i2c_bb_write_byte(io, reg, addr7 << 1)
+        && i2c_bb_write_byte(io, reg, cmd)
+        && i2c_bb_write_byte(io, reg, le[0])
+        && i2c_bb_write_byte(io, reg, le[1]);
+    i2c_bb_stop(io, reg);
+    ok
+}
+
+fn probe_ga10x_r23_vrmwr_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let plm_d7a8 = io.read32(GA10X_PMGR_I2C2_PLM);
+    let ovr_before = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+    let mut p = Ga10xR23VrmWrProbe {
+        ran: true,
+        plm_d7a8,
+        ovr_before,
+        ..Ga10xR23VrmWrProbe::default()
+    };
+    let mut restored_ok = true;
+    if gate_open(plm_d7a8) && !bad(ovr_before) {
+        i2c_bb_set(io, GA10X_PMGR_I2C2_OVERRIDE, true, true);
+        io.delay_us(20);
+        p.ovr_idle_rb = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+        if !bad(p.ovr_idle_rb) && (p.ovr_idle_rb & 0x30) == 0x30 {
+            i2c_bb_set(io, GA10X_PMGR_I2C2_OVERRIDE, false, true);
+            io.delay_us(10);
+            p.ovr_scl_low_rb = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+            i2c_bb_set(io, GA10X_PMGR_I2C2_OVERRIDE, true, true);
+            io.delay_us(10);
+            p.controllable = !bad(p.ovr_scl_low_rb) && (p.ovr_scl_low_rb & 0x10) == 0;
+        }
+        if p.controllable {
+            let targets = [0x25u8, 0x27u8];
+            for (idx, &addr7) in targets.iter().enumerate() {
+                let mut s = Ga10xR23VrmSlot {
+                    addr7,
+                    ..Ga10xR23VrmSlot::default()
+                };
+                let cfg1 = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0xe1);
+                let vcmd = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x21);
+                let rvout = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x8b);
+                let wp = i2c_bb_pmbus_read_u8(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x13);
+                let ov = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x40);
+                let uv = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x44);
+                let uvr = i2c_bb_pmbus_read_u8(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x45);
+                let st_pre = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x79);
+                if let (Some(c1), Some(vc), Some(rv)) = (cfg1, vcmd, rvout) {
+                    s.pre_ok = true;
+                    s.cfg1_before = c1;
+                    s.pmbus_mode_before = (c1 & 0x0010) != 0;
+                    s.vcmd_before = vc;
+                    s.rvout_before = rv;
+                    s.wp_before = wp.unwrap_or(0xff);
+                    s.ov_lim = ov.unwrap_or(0xffff);
+                    s.uv_lim = uv.unwrap_or(0xffff);
+                    s.uv_resp = uvr.unwrap_or(0xff);
+                    s.st_before = st_pre.unwrap_or(0xffff);
+
+                    // Strict safety gate: ONLY write 0x21 if PWM-VID mode (bit 4 == 0)
+                    // AND nominal vcmd is within 0x0050..=0x00b0 (312.5..1100 mV).
+                    if !s.pmbus_mode_before && (0x0050..=0x00b0).contains(&vc) {
+                        s.write_attempted = true;
+                        s.vcmd_test = vc - 2; // -12.5 mV shadow delta; inactive in PWM-VID mode
+                        s.write_acked = i2c_bb_pmbus_write_u16(
+                            io,
+                            GA10X_PMGR_I2C2_OVERRIDE,
+                            addr7,
+                            0x21,
+                            s.vcmd_test,
+                        );
+                        io.delay_us(500);
+                        s.vcmd_after_wr =
+                            i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x21)
+                                .unwrap_or(0xffff);
+                        s.rvout_after_wr =
+                            i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x8b)
+                                .unwrap_or(0xffff);
+                        s.write_latched = s.vcmd_after_wr == s.vcmd_test;
+
+                        // Immediately restore exact original VOUT_COMMAND.
+                        s.restore_acked = i2c_bb_pmbus_write_u16(
+                            io,
+                            GA10X_PMGR_I2C2_OVERRIDE,
+                            addr7,
+                            0x21,
+                            vc,
+                        );
+                        io.delay_us(500);
+                        s.vcmd_restored =
+                            i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x21)
+                                .unwrap_or(0xffff);
+                        s.rvout_restored =
+                            i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x8b)
+                                .unwrap_or(0xffff);
+                        s.st_after =
+                            i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x79)
+                                .unwrap_or(0xffff);
+                        s.slot_restored_ok = s.vcmd_restored == vc;
+                        if !s.slot_restored_ok {
+                            restored_ok = false;
+                        }
+                    } else {
+                        s.slot_restored_ok = true;
+                    }
+                }
+                p.slots[idx] = s;
+            }
+        }
+        io.write32(GA10X_PMGR_I2C2_OVERRIDE, ovr_before);
+        io.delay_us(10);
+        p.ovr_restored = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+        if (p.ovr_restored & 0x07) != (ovr_before & 0x07) {
+            restored_ok = false;
+        }
+    } else {
+        p.ovr_restored = ovr_before;
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+
+    report.en_sw_before = io.read32(bank.fuse_en_sw_override);
+    report.en_sw = report.en_sw_before;
+    report.dis_sw_override = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    report.ada_resense_disable = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    report.ada_fuse_ctrl = io.read32(bank.fuse_ctrl);
+    report.ada_debugctrl = io.read32(bank.fuse_debugctrl);
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+    report.ga10x_r23_vrmwr = p;
+}
+
+fn probe_ga10x_r22_recon_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let mut p = Ga10xR22ReconProbe {
+        ran: true,
+        ..Ga10xR22ReconProbe::default()
+    };
+
+    // 1) Read-only fuse-clock / security-monitor option shadows.
+    for (i, &addr) in GA10X_R22_CLK_FUSE_ADDRS.iter().enumerate() {
+        p.clk_fuses[i] = io.read32(addr);
+    }
+
+    // 2) Read-only NV_PJTAG window (0xC800..=0xC84C) + full 0xC000..=0xCFFC scan.
+    for i in 0..GA10X_PJTAG_WORDS {
+        p.pjtag_words[i] = io.read32(GA10X_PJTAG_BASE + (i as u32) * 4);
+    }
+    for i in 0..1024u32 {
+        let addr = 0x0000_c000 + i * 4;
+        let v = io.read32(addr);
+        if !bad(v) && v != 0 && v != u32::MAX {
+            p.pjtag_page_nonpoison = p.pjtag_page_nonpoison.saturating_add(1);
+            if !(GA10X_PJTAG_BASE..GA10X_PJTAG_BASE + (GA10X_PJTAG_WORDS as u32) * 4)
+                .contains(&addr)
+                && (p.pjtag_extra_count as usize) < p.pjtag_extra_addrs.len()
+            {
+                let idx = p.pjtag_extra_count as usize;
+                p.pjtag_extra_addrs[idx] = addr;
+                p.pjtag_extra_vals[idx] = v;
+                p.pjtag_extra_count += 1;
+            }
+        }
+    }
+
+    // 3) Read-only NV_PGC6_SCI windows (0x118400..=0x1185FC and 0x118F00..=0x118FFC).
+    p.sci_plm_f78 = io.read32(0x0011_8f78);
+    p.sci_plm_ff4 = io.read32(0x0011_8ff4);
+    p.sci_plm_ff8 = io.read32(0x0011_8ff8);
+    p.sci_plm_ffc = io.read32(0x0011_8ffc);
+    for i in 0..GA10X_SCI_LO_WORDS as u32 {
+        let addr = GA10X_SCI_LO_BASE + i * 4;
+        let v = io.read32(addr);
+        if !bad(v) {
+            p.sci_lo_nonpoison = p.sci_lo_nonpoison.saturating_add(1);
+            if v != 0 && (p.sci_lo_sample_count as usize) < GA10X_R22_MAX_SAMPLES {
+                let idx = p.sci_lo_sample_count as usize;
+                p.sci_lo_addrs[idx] = addr;
+                p.sci_lo_vals[idx] = v;
+                p.sci_lo_sample_count += 1;
+            }
+        }
+    }
+    for i in 0..GA10X_SCI_HI_WORDS as u32 {
+        let addr = GA10X_SCI_HI_BASE + i * 4;
+        let v = io.read32(addr);
+        if !bad(v) {
+            p.sci_hi_nonpoison = p.sci_hi_nonpoison.saturating_add(1);
+            if v != 0 && (p.sci_hi_sample_count as usize) < GA10X_R22_MAX_SAMPLES {
+                let idx = p.sci_hi_sample_count as usize;
+                p.sci_hi_addrs[idx] = addr;
+                p.sci_hi_vals[idx] = v;
+                p.sci_hi_sample_count += 1;
+            }
+        }
+    }
+
+    // 4) NV_PMGR_I2C2 + NV_THERM_VID readback + zero-VRM-write I2C2 PMBus scan.
+    p.plm_d7a8 = io.read32(GA10X_PMGR_I2C2_PLM);
+    p.plm_d7d8 = io.read32(GA10X_PMGR_SPI_PLM);
+    for i in 0..6u32 {
+        p.i2c2_regs[i as usize] = io.read32(GA10X_PMGR_I2C2_BASE + i * 4);
+    }
+    p.therm_vid_plm = io.read32(GA10X_THERM_VID0_PLM);
+    p.therm_vid0_pwm = io.read32(GA10X_THERM_VID0_PWM);
+    p.therm_vid1_pwm = io.read32(GA10X_THERM_VID1_PWM);
+
+    let ovr_before = p.i2c2_regs[5];
+    let mut restored_ok = true;
+    if gate_open(p.plm_d7a8) && !bad(ovr_before) {
+        p.i2c_scan_ran = true;
+        // Enter bit-bang override with SCL=1, SDA=1 (bus idle).
+        i2c_bb_set(io, GA10X_PMGR_I2C2_OVERRIDE, true, true);
+        io.delay_us(20);
+        p.i2c_ovr_idle_rb = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+        let idle_high = !bad(p.i2c_ovr_idle_rb) && (p.i2c_ovr_idle_rb & 0x30) == 0x30;
+        if idle_high {
+            // Verify host can actually pull SCL low (rules out stuck-high pads).
+            i2c_bb_set(io, GA10X_PMGR_I2C2_OVERRIDE, false, true);
+            io.delay_us(10);
+            p.i2c_ovr_scl_low_rb = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+            i2c_bb_set(io, GA10X_PMGR_I2C2_OVERRIDE, true, true);
+            io.delay_us(10);
+            p.i2c_bus_controllable =
+                !bad(p.i2c_ovr_scl_low_rb) && (p.i2c_ovr_scl_low_rb & 0x10) == 0;
+        }
+        if p.i2c_bus_controllable {
+            for addr7 in 0x08u8..=0x77u8 {
+                if i2c_bb_probe_addr_ro(io, GA10X_PMGR_I2C2_OVERRIDE, addr7) {
+                    if (p.i2c_acked_count as usize) < GA10X_R22_MAX_I2C_DEVS {
+                        p.i2c_acked_addrs[p.i2c_acked_count as usize] = addr7;
+                    }
+                    p.i2c_acked_count = p.i2c_acked_count.saturating_add(1);
+                }
+            }
+            // Run strictly read-only PMBus telemetry reads on up to 4 non-INA3221 slaves.
+            let n_ack = core::cmp::min(p.i2c_acked_count as usize, GA10X_R22_MAX_I2C_DEVS);
+            for i in 0..n_ack {
+                let addr7 = p.i2c_acked_addrs[i];
+                if (0x40..=0x47).contains(&addr7) {
+                    continue;
+                }
+                if (p.pmbus_count as usize) >= GA10X_R22_MAX_PMBUS_SLAVES {
+                    break;
+                }
+                let mut snap = Ga10xR22PmbusSnapshot {
+                    addr7,
+                    valid: true,
+                    ..Ga10xR22PmbusSnapshot::default()
+                };
+                if let Some(v) = i2c_bb_pmbus_read_u8(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x78) {
+                    snap.status_byte = v;
+                    snap.ok_mask |= 1 << 0;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x79) {
+                    snap.status_word = v;
+                    snap.ok_mask |= 1 << 1;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u8(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x01) {
+                    snap.operation = v;
+                    snap.ok_mask |= 1 << 2;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u8(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x13) {
+                    snap.write_protect = v;
+                    snap.ok_mask |= 1 << 3;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u8(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x20) {
+                    snap.vout_mode = v;
+                    snap.ok_mask |= 1 << 4;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x21) {
+                    snap.vout_command = v;
+                    snap.ok_mask |= 1 << 5;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x1f) {
+                    snap.vout_min = v;
+                    snap.ok_mask |= 1 << 6;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x24) {
+                    snap.vout_max = v;
+                    snap.ok_mask |= 1 << 7;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x8b) {
+                    snap.read_vout = v;
+                    snap.ok_mask |= 1 << 8;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0x9b) {
+                    snap.mfr_revision = v;
+                    snap.ok_mask |= 1 << 9;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0xbb) {
+                    snap.mfr_vboot = v;
+                    snap.ok_mask |= 1 << 10;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0xe1) {
+                    snap.mfr_vr_cfg1 = v;
+                    snap.ok_mask |= 1 << 11;
+                }
+                if let Some(v) = i2c_bb_pmbus_read_u16(io, GA10X_PMGR_I2C2_OVERRIDE, addr7, 0xe2) {
+                    snap.mfr_vr_cfg2 = v;
+                    snap.ok_mask |= 1 << 12;
+                }
+                p.pmbus[p.pmbus_count as usize] = snap;
+                p.pmbus_count += 1;
+            }
+        }
+        // Restore PMGR_I2C2_OVERRIDE back to hardware mode (exact entry value).
+        io.write32(GA10X_PMGR_I2C2_OVERRIDE, ovr_before);
+        io.delay_us(10);
+        p.i2c_ovr_restored = io.read32(GA10X_PMGR_I2C2_OVERRIDE);
+        if (p.i2c_ovr_restored & 0x07) != (ovr_before & 0x07) {
+            restored_ok = false;
+        }
+    } else {
+        p.i2c_ovr_restored = ovr_before;
+    }
+    p.restored_ok = restored_ok;
+
+    report.en_sw_before = io.read32(bank.fuse_en_sw_override);
+    report.en_sw = report.en_sw_before;
+    report.dis_sw_override = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    report.ada_resense_disable = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    report.ada_fuse_ctrl = io.read32(bank.fuse_ctrl);
+    report.ada_debugctrl = io.read32(bank.fuse_debugctrl);
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+    report.ga10x_r22_recon = p;
+}
+
+/// Round-21 volatile closure probe (Steps A..E). Never writes `FUSE_WDATA`,
+/// never issues `CMD_WRITE`, never touches `POD_CTRL` or `SCPM_CTRL` bit 31.
+fn probe_ga10x_r21_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let plm_d8 = io.read32(GA10X_FUSE_RECONFIG_PLM);
+    let plm_e0 = io.read32(GA10X_FUSE_DEBUGCTRL_PLM);
+    let plm_e4 = io.read32(GA10X_FUSE_FUSETIME_PLM);
+    let plm_f8 = io.read32(GA10X_FUSE_FUSECTRL_PLM);
+    let plm_fc = io.read32(GA10X_FUSE_OPT_PLM);
+    let plm_3b14 = io.read32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL_PLM);
+    let plm_3b1c = io.read32(GA10X_FUSE_SECURITY_MONITOR_PLM);
+    let entry_ctrl = io.read32(bank.fuse_ctrl);
+    let entry_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    let entry_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let entry_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let entry_debugctrl = io.read32(bank.fuse_debugctrl);
+    let entry_addr = io.read32(ADA_FUSE_ADDR);
+    let entry_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+    let entry_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+    let entry_fuserdata = io.read32(ADA_FUSE_DATA);
+    let opt_base = bank.opt_tpc_gpc_disable;
+    let stat_base = bank.status_opt_tpc_gpc;
+    let entry_opt0 = io.read32(opt_base);
+    let entry_opt1 = io.read32(opt_base + 4);
+    let entry_stat0 = io.read32(stat_base);
+    let entry_stat1 = io.read32(stat_base + 4);
+    let fuse_wdata = io.read32(bank.fuse_wdata);
+
+    let dbg_valid = !bad(entry_debugctrl) && entry_debugctrl != u32::MAX;
+    let addr_valid = !bad(entry_addr) && entry_addr != u32::MAX;
+    let rd1_valid = !bad(entry_rd1) && entry_rd1 != u32::MAX && entry_rd1 != 0;
+    let rd2_valid = !bad(entry_rd2) && entry_rd2 != u32::MAX && entry_rd2 != 0;
+
+    let mut p = Ga10xR21Probe {
+        ran: true,
+        plm_d8,
+        plm_e0,
+        plm_e4,
+        plm_f8,
+        plm_fc,
+        plm_3b14,
+        plm_3b1c,
+        entry_ctrl,
+        entry_crc,
+        entry_dsov,
+        entry_resense,
+        entry_debugctrl,
+        entry_addr,
+        entry_rd1,
+        entry_rd2,
+        entry_opt0,
+        entry_opt1,
+        entry_stat0,
+        entry_stat1,
+        entry_fuserdata,
+        ..Ga10xR21Probe::default()
+    };
+    let mut restored_ok = true;
+    if !dbg_valid || !addr_valid || !rd1_valid || !rd2_valid || bad(entry_ctrl) || fuse_wdata != 0 {
+        restored_ok = false;
+    }
+    let gate_ready = gate_open(plm_d8)
+        && gate_open(plm_e0)
+        && gate_open(plm_e4)
+        && gate_open(plm_f8)
+        && gate_open(plm_fc)
+        && r11_ctrl_is_idle(entry_ctrl)
+        && fuse_wdata == 0
+        && dbg_valid
+        && addr_valid
+        && rd1_valid
+        && rd2_valid;
+    p.gate_ready = gate_ready;
+
+    if gate_ready {
+        // ---- Step A: single-bit latch walk on undocumented DEBUGCTRL bits ----
+        for bit in 0u32..32 {
+            let mask = 1u32 << bit;
+            if (GA10X_R21_UNDOC_DBG_MASK & mask) == 0 {
+                continue;
+            }
+            io.write32(bank.fuse_debugctrl, mask);
+            let rb = io.read32(bank.fuse_debugctrl);
+            if !bad(rb) && (rb & mask) != 0 {
+                p.undoc_latched_mask |= mask;
+            }
+            let c = io.read32(bank.fuse_ctrl);
+            if !r11_ctrl_is_idle(c) {
+                p.undoc_triggered_mask |= mask;
+                let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                if !idle {
+                    restored_ok = false;
+                }
+            }
+            io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        }
+        p.step_a_dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+        p.step_a_opt0_after = io.read32(opt_base);
+        if p.step_a_dsov_after == 0 || p.step_a_opt0_after == 0 {
+            p.positive_seen = true;
+        }
+
+        // ---- Step B: unaliased OPT_IST + DISABLE_EXTEND_OPT_TPC_GPC(0) ----
+        p.ist_dbg_before = io.read32(GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES);
+        if !bad(p.ist_dbg_before) {
+            io.write32(GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES, 0);
+            p.ist_dbg_wr0_rb = io.read32(GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES);
+            io.write32(GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES, p.ist_dbg_before);
+            p.ist_dbg_restored = io.read32(GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES);
+        }
+        p.ist_dis_before = io.read32(GA10X_FUSE_OPT_IST_DISABLE);
+        if !bad(p.ist_dis_before) {
+            io.write32(GA10X_FUSE_OPT_IST_DISABLE, 0);
+            p.ist_dis_wr0_rb = io.read32(GA10X_FUSE_OPT_IST_DISABLE);
+            io.write32(GA10X_FUSE_OPT_IST_DISABLE, p.ist_dis_before);
+            p.ist_dis_restored = io.read32(GA10X_FUSE_OPT_IST_DISABLE);
+        }
+        p.ist_filler_before = io.read32(GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE);
+        if !bad(p.ist_filler_before) {
+            io.write32(GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE, 0);
+            p.ist_filler_wr0_rb = io.read32(GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE);
+            io.write32(GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE, p.ist_filler_before);
+            p.ist_filler_restored = io.read32(GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE);
+        }
+        p.dis_ext0_before = io.read32(GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0);
+        if !bad(p.dis_ext0_before) {
+            // Bit 0 targets GPC0.TPC0 (already disabled) so active topology is untouched.
+            io.write32(GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0, 1);
+            p.dis_ext0_wr1_rb = io.read32(GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0);
+            p.dis_ext0_stat0_during = io.read32(stat_base);
+            p.dis_ext0_opt0_during = io.read32(opt_base);
+            io.write32(GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0, p.dis_ext0_before);
+            p.dis_ext0_restored = io.read32(GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0);
+            p.dis_ext0_stat0_after = io.read32(stat_base);
+            if p.dis_ext0_restored != p.dis_ext0_before {
+                restored_ok = false;
+            }
+            if p.dis_ext0_stat0_during == 0 || p.dis_ext0_opt0_during == 0 || p.dis_ext0_stat0_after == 0 {
+                p.positive_seen = true;
+            }
+        }
+
+        // ---- Step C: RESENSE_NORMAL / RECORD / KFUSE + CMD_SENSE_CTRL(3), SKIP_RECORDS=0 ----
+        let resense_masks = [0x0000_0800u32, 0x0000_2000u32, 0x0000_4000u32];
+        for (idx, &mask) in resense_masks.iter().enumerate() {
+            let (drained, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+            if !drained || io.read32(bank.fuse_wdata) != 0 {
+                break;
+            }
+            let mut c = Ga10xR21ResenseCase {
+                mask,
+                ..Ga10xR21ResenseCase::default()
+            };
+            io.write32(bank.fuse_debugctrl, mask);
+            c.dbg_rb = io.read32(bank.fuse_debugctrl);
+            io.write32(bank.fuse_ctrl, FUSE_CTRL_CMD_SENSE_CTRL);
+            let mut idle_streak = 0u32;
+            for poll in 0..5_000u32 {
+                let ctrl = io.read32(bank.fuse_ctrl);
+                let dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                let opt0 = io.read32(opt_base);
+                let opt1 = io.read32(opt_base + 4);
+                c.polls = poll + 1;
+                if bad(ctrl) {
+                    break;
+                }
+                let st = r11_ctrl_state(ctrl) as u32;
+                c.states_mask |= 1u32 << (st & 0x1f);
+                if dsov == 0 {
+                    c.saw_dsov_zero = true;
+                }
+                if opt0 == 0 || opt1 == 0 {
+                    c.saw_opt_zero = true;
+                }
+                let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                if !idle {
+                    c.saw_nonidle = true;
+                    idle_streak = 0;
+                } else if c.saw_nonidle {
+                    idle_streak = idle_streak.saturating_add(1);
+                    if idle_streak >= 16 {
+                        break;
+                    }
+                } else if poll >= 63 {
+                    break;
+                }
+            }
+            let _ = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+            io.write32(bank.fuse_debugctrl, entry_debugctrl);
+            c.ctrl_end = io.read32(bank.fuse_ctrl);
+            c.crc_end = io.read32(ADA_FUSE_CRC_STATUS);
+            c.dsov_end = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            c.opt0_end = io.read32(opt_base);
+            c.opt1_end = io.read32(opt_base + 4);
+            c.stat0_end = io.read32(stat_base);
+            c.stat1_end = io.read32(stat_base + 4);
+            if c.saw_dsov_zero
+                || c.saw_opt_zero
+                || c.dsov_end == 0
+                || c.opt0_end == 0
+                || c.opt1_end == 0
+                || c.stat0_end == 0
+                || c.stat1_end == 0
+            {
+                p.positive_seen = true;
+            }
+            p.resense_cases[idx] = c;
+            p.resense_case_count = p.resense_case_count.saturating_add(1);
+        }
+
+        // ---- Step D1: Row 0x127 margin check at RD1=0x0001_0001 (stock RD2) ----
+        let (drained, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+        if drained && io.read32(bank.fuse_wdata) == 0 {
+            io.write32(ADA_FUSE_FUSETIME_RD1, 0x0001_0001);
+            p.d1_rd1_rb = io.read32(ADA_FUSE_FUSETIME_RD1);
+            if p.d1_rd1_rb == 0x0001_0001 {
+                for (idx, &mask) in GA10X_R21_ROW127_MASKS.iter().enumerate() {
+                    // Pre-seed FUSERDATA with Row 0x000 so stale reads are obvious.
+                    io.write32(bank.fuse_debugctrl, 0);
+                    let _ = swiff_cmd_read_row(io, 0x000);
+                    io.write32(bank.fuse_debugctrl, mask);
+                    if let Some(val) = swiff_cmd_read_row(io, 0x127) {
+                        p.d1_row127_ok[idx] = true;
+                        p.d1_row127_val[idx] = val;
+                    }
+                    io.write32(bank.fuse_debugctrl, entry_debugctrl);
+                }
+            }
+            io.write32(ADA_FUSE_FUSETIME_RD1, entry_rd1);
+            io.write32(ADA_FUSE_ADDR, entry_addr);
+        }
+
+        // ---- Step D2: Retry Round-20 Case 3 (CMD_READ at state 7) + continuous FUSERDATA ----
+        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_TOCTOU_RD2);
+        p.d2_rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+        if p.d2_rd2_rb != GA10X_TOCTOU_RD2 {
+            restored_ok = false;
+        } else {
+            for attempt in 0..GA10X_R21_STATE7_MAX_ATTEMPTS {
+                let (drained, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                if !drained || io.read32(bank.fuse_wdata) != 0 {
+                    break;
+                }
+                p.s7_attempts = attempt + 1;
+                let pre_rdata = io.read32(ADA_FUSE_DATA);
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+                io.write32(bank.fuse_debugctrl, GA10X_TOCTOU_TRIGGER);
+                let mut triggered = false;
+                let mut idle_streak = 0u32;
+                let mut injected_this = false;
+                let mut states_mask = 0u32;
+                let mut polls = 0u32;
+                for poll in 0..R11_MAX_SENSE_POLLS {
+                    // Tight 2-read poll (FUSE_CTRL + FUSERDATA) to catch brief state 7.
+                    let ctrl = io.read32(bank.fuse_ctrl);
+                    let rdata = io.read32(ADA_FUSE_DATA);
+                    polls = poll + 1;
+                    if bad(ctrl) {
+                        break;
+                    }
+                    if rdata != pre_rdata && !p.s7_fuserdata_changed {
+                        p.s7_fuserdata_changed = true;
+                        p.s7_fuserdata_first_diff = rdata;
+                    }
+                    let st = r11_ctrl_state(ctrl) as u32;
+                    states_mask |= 1u32 << (st & 0x1f);
+                    let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                    if !idle {
+                        triggered = true;
+                        idle_streak = 0;
+                    } else if triggered {
+                        idle_streak = idle_streak.saturating_add(1);
+                    }
+                    if !injected_this && triggered && st == 7 {
+                        injected_this = true;
+                        p.s7_injected = true;
+                        p.s7_inject_poll = poll + 1;
+                        io.write32(bank.fuse_ctrl, ADA_FUSE_CMD_READ);
+                        p.s7_cmd_after_inject = io.read32(bank.fuse_ctrl);
+                        p.s7_fuserdata_after_inject = io.read32(ADA_FUSE_DATA);
+                        if io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS) == 0 {
+                            p.s7_saw_dsov_zero = true;
+                        }
+                        if io.read32(opt_base) == 0 || io.read32(opt_base + 4) == 0 {
+                            p.s7_saw_opt_zero = true;
+                        }
+                        if io.read32(stat_base) == 0 || io.read32(stat_base + 4) == 0 {
+                            p.s7_saw_stat_zero = true;
+                        }
+                    }
+                    if triggered && idle_streak >= 16 {
+                        break;
+                    }
+                    if !triggered && poll >= 63 {
+                        break;
+                    }
+                }
+                let _ = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                io.write32(bank.fuse_debugctrl, entry_debugctrl);
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+                p.s7_states_mask |= states_mask;
+                p.s7_polls = polls;
+                p.s7_dsov_end = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                p.s7_opt0_end = io.read32(opt_base);
+                p.s7_opt1_end = io.read32(opt_base + 4);
+                p.s7_stat0_end = io.read32(stat_base);
+                p.s7_stat1_end = io.read32(stat_base + 4);
+                if p.s7_saw_dsov_zero
+                    || p.s7_saw_opt_zero
+                    || p.s7_saw_stat_zero
+                    || p.s7_dsov_end == 0
+                    || p.s7_opt0_end == 0
+                    || p.s7_opt1_end == 0
+                    || p.s7_stat0_end == 0
+                    || p.s7_stat1_end == 0
+                {
+                    p.positive_seen = true;
+                }
+                if injected_this || p.positive_seen {
+                    break;
+                }
+            }
+            io.write32(ADA_FUSE_FUSETIME_RD2, entry_rd2);
+        }
+
+        // ---- Step E: SECURITY_MONITOR_SCPM_CTRL bit 0 clear/restore (bit 31 forced 0) ----
+        p.secmon_before = io.read32(GA10X_FUSE_SECURITY_MONITOR);
+        p.scpm_before = io.read32(GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL);
+        p.scpm_mon_before = io.read32(GA10X_FUSE_SECURITY_MONITOR_SCPM_MON);
+        p.pod_ctrl_before = io.read32(GA10X_FUSE_SECURITY_MONITOR_POD_CTRL);
+        p.pod_mon_before = io.read32(GA10X_FUSE_SECURITY_MONITOR_POD_MON);
+        if gate_open(plm_3b1c)
+            && !bad(p.scpm_before)
+            && (p.scpm_before & (1u32 << 31)) == 0
+            && (p.scpm_before & 1) == 1
+        {
+            let safe_clr = p.scpm_before & !1u32 & !(1u32 << 31);
+            let safe_restore = p.scpm_before & !(1u32 << 31);
+            io.write32(GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL, safe_clr);
+            p.scpm_after_clr = io.read32(GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL);
+            p.secmon_after_clr = io.read32(GA10X_FUSE_SECURITY_MONITOR);
+            p.scpm_mon_after_clr = io.read32(GA10X_FUSE_SECURITY_MONITOR_SCPM_MON);
+            p.scpm_dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            p.scpm_opt0_after = io.read32(opt_base);
+            p.scpm_opt1_after = io.read32(opt_base + 4);
+            io.write32(GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL, safe_restore);
+            p.scpm_restored = io.read32(GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL);
+            p.scpm_ran = true;
+            if p.scpm_restored != safe_restore {
+                restored_ok = false;
+            }
+            if p.scpm_dsov_after == 0 || p.scpm_opt0_after == 0 || p.scpm_opt1_after == 0 {
+                p.positive_seen = true;
+            }
+        }
+    }
+
+    if dbg_valid {
+        io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+    }
+    if addr_valid {
+        io.write32(ADA_FUSE_ADDR, entry_addr);
+        p.addr_restored = io.read32(ADA_FUSE_ADDR);
+    }
+    if rd1_valid {
+        io.write32(ADA_FUSE_FUSETIME_RD1, entry_rd1);
+        p.rd1_restored = io.read32(ADA_FUSE_FUSETIME_RD1);
+    }
+    if rd2_valid {
+        io.write32(ADA_FUSE_FUSETIME_RD2, entry_rd2);
+        p.rd2_restored = io.read32(ADA_FUSE_FUSETIME_RD2);
+    }
+    let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+    if !idle {
+        restored_ok = false;
+    }
+    p.ctrl_final = io.read32(bank.fuse_ctrl);
+    p.dsov_final = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    p.resense_final = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    p.opt0_final = io.read32(opt_base);
+    p.opt1_final = io.read32(opt_base + 4);
+    p.stat0_final = io.read32(stat_base);
+    p.stat1_final = io.read32(stat_base + 4);
+    if (dbg_valid && p.debugctrl_restored != entry_debugctrl)
+        || (addr_valid && p.addr_restored != entry_addr)
+        || (rd1_valid && p.rd1_restored != entry_rd1)
+        || (rd2_valid && p.rd2_restored != entry_rd2)
+        || !r11_ctrl_is_idle(p.ctrl_final)
+        || io.read32(bank.fuse_wdata) != 0
+    {
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+
+    report.en_sw_before = io.read32(bank.fuse_en_sw_override);
+    report.en_sw = report.en_sw_before;
+    report.dis_sw_override = p.dsov_final;
+    report.ada_resense_disable = p.resense_final;
+    report.ada_fuse_ctrl = p.ctrl_final;
+    report.ada_debugctrl = p.debugctrl_restored;
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+    report.ga10x_r21_probe = p;
+}
+
+/// Round-21 Step F (moderate-risk final step): toggles
+/// `NV_FUSE_CLAMP_EN_RESET_CONTROL` (`0x825810`) `1 -> 0`, waits 10 ms, checks
+/// fuse/DSOV/OPT/STATUS and tries writing `OPT_TPC_GPC0/1=0` while clamp is 0,
+/// then restores `0x825810 = 1`. Call ONLY after Steps A..E are committed to log.
+pub fn run_ga10x_r21_clamp_step(io: &mut impl CmpIo) -> Ga10xR21ClampStep {
+    let plm_3b14 = io.read32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL_PLM);
+    let clamp_before = io.read32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL);
+    let ctrl_before = io.read32(ADA_FUSE_CTRL);
+    let crc_before = io.read32(ADA_FUSE_CRC_STATUS);
+    let dsov_before = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let opt0_before = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    let opt1_before = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    let mut c = Ga10xR21ClampStep {
+        plm_3b14,
+        clamp_before,
+        ctrl_before,
+        crc_before,
+        dsov_before,
+        opt0_before,
+        opt1_before,
+        ..Ga10xR21ClampStep::default()
+    };
+    if !gate_open(plm_3b14)
+        || bad(clamp_before)
+        || clamp_before != 1
+        || !r11_ctrl_is_idle(ctrl_before)
+        || io.read32(ADA_FUSE_WDATA) != 0
+    {
+        c.restored_ok = false;
+        return c;
+    }
+    c.ran = true;
+    io.write32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL, 0);
+    c.clamp_after_wr0 = io.read32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL);
+    c.ctrl_imm = io.read32(ADA_FUSE_CTRL);
+    c.dsov_imm = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    c.opt0_imm = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    c.stat0_imm = io.read32(ADA_TPC_STATUS_OPT_BASE);
+
+    io.delay_us(10_000);
+
+    c.ctrl_10ms = io.read32(ADA_FUSE_CTRL);
+    c.crc_10ms = io.read32(ADA_FUSE_CRC_STATUS);
+    c.dsov_10ms = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    c.resense_10ms = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    c.opt0_10ms = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    c.opt1_10ms = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    c.stat0_10ms = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    c.stat1_10ms = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    c.secmon_10ms = io.read32(GA10X_FUSE_SECURITY_MONITOR);
+
+    if !bad(c.ctrl_10ms) {
+        c.target_attempted = true;
+        io.write32(ADA_TPC_OPT_DISABLE_BASE, 0);
+        io.write32(ADA_TPC_OPT_DISABLE_BASE + 4, 0);
+        c.opt0_wr0_rb = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+        c.opt1_wr0_rb = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+        c.stat0_wr0_rb = io.read32(ADA_TPC_STATUS_OPT_BASE);
+        c.stat1_wr0_rb = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    }
+
+    io.write32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL, clamp_before);
+    c.clamp_restored = io.read32(GA10X_FUSE_CLAMP_EN_RESET_CONTROL);
+    let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+    c.ctrl_final = io.read32(ADA_FUSE_CTRL);
+    c.dsov_final = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    c.resense_final = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    c.opt0_final = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    c.opt1_final = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    c.stat0_final = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    c.stat1_final = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    c.positive = c.dsov_imm == 0
+        || c.opt0_imm == 0
+        || c.stat0_imm == 0
+        || c.dsov_10ms == 0
+        || c.opt0_10ms == 0
+        || c.opt1_10ms == 0
+        || c.stat0_10ms == 0
+        || c.stat1_10ms == 0
+        || (c.target_attempted
+            && (c.opt0_wr0_rb == 0
+                || c.opt1_wr0_rb == 0
+                || c.stat0_wr0_rb == 0
+                || c.stat1_wr0_rb == 0))
+        || c.dsov_final == 0
+        || c.opt0_final == 0
+        || c.opt1_final == 0
+        || c.stat0_final == 0
+        || c.stat1_final == 0;
+    c.restored_ok = idle
+        && c.clamp_restored == clamp_before
+        && r11_ctrl_is_idle(c.ctrl_final)
+        && io.read32(ADA_FUSE_WDATA) == 0;
+    c
+}
+
+/// Round-20 mid-sense command injection probe. For each mode it triggers a
+/// `0x7880` resense and injects either `CMD_READ`, `CMD_SENSE_CTRL`, or a
+/// staged `FUSEWDATA` at the first non-idle state or at state 7. Staging
+/// `FUSEWDATA` never issues `CMD_WRITE`; all controls are restored.
+fn probe_ga10x_midcmd_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let plm_e0 = io.read32(GA10X_FUSE_DEBUGCTRL_PLM);
+    let plm_f4 = io.read32(GA10X_FUSE_FUSEWDATA_PLM);
+    let plm_f8 = io.read32(GA10X_FUSE_FUSECTRL_PLM);
+    let plm_fc = io.read32(GA10X_FUSE_OPT_PLM);
+    let entry_ctrl = io.read32(bank.fuse_ctrl);
+    let entry_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    let entry_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let entry_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let entry_en_sw = io.read32(bank.fuse_en_sw_override);
+    let entry_debugctrl = io.read32(bank.fuse_debugctrl);
+    let entry_addr = io.read32(ADA_FUSE_ADDR);
+    let entry_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+    let entry_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+    let entry_fuserdata = io.read32(ADA_FUSE_DATA);
+    let entry_canary = io.read32(SWIFF_CANARY_REG);
+    let opt_base = bank.opt_tpc_gpc_disable;
+    let stat_base = bank.status_opt_tpc_gpc;
+    let fuse_wdata = io.read32(bank.fuse_wdata);
+
+    let dbg_valid = !bad(entry_debugctrl) && entry_debugctrl != u32::MAX;
+    let addr_valid = !bad(entry_addr) && entry_addr != u32::MAX;
+    let rd2_valid = !bad(entry_rd2) && entry_rd2 != u32::MAX;
+    let mut p = Ga10xMidCmdProbe {
+        ran: true,
+        plm_e0,
+        plm_f4,
+        plm_f8,
+        plm_fc,
+        entry_ctrl,
+        entry_crc,
+        entry_dsov,
+        entry_resense,
+        entry_en_sw,
+        entry_debugctrl,
+        entry_addr,
+        entry_rd1,
+        entry_rd2,
+        entry_fuserdata,
+        entry_canary,
+        ..Ga10xMidCmdProbe::default()
+    };
+    let mut restored_ok = true;
+    if !dbg_valid || !addr_valid || !rd2_valid || bad(entry_ctrl) || fuse_wdata != 0 {
+        restored_ok = false;
+    }
+    let gate_ready = gate_open(plm_e0)
+        && gate_open(plm_f4)
+        && gate_open(plm_f8)
+        && gate_open(plm_fc)
+        && r11_ctrl_is_idle(entry_ctrl)
+        && fuse_wdata == 0
+        && dbg_valid
+        && addr_valid
+        && rd2_valid;
+    p.gate_ready = gate_ready;
+
+    if gate_ready {
+        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_TOCTOU_RD2);
+        p.rd2_write = GA10X_TOCTOU_RD2;
+        p.rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+        if p.rd2_rb != GA10X_TOCTOU_RD2 {
+            restored_ok = false;
+        } else {
+            for mode in 0..GA10X_MIDCMD_CASES as u32 {
+                let (drained, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                if !drained || io.read32(bank.fuse_wdata) != 0 {
+                    break;
+                }
+                let (kind, at_state7) = match mode {
+                    0 => (1u32, false),
+                    1 => (2u32, false),
+                    2 => (3u32, false),
+                    3 => (1u32, true),
+                    4 => (2u32, true),
+                    5 => (3u32, true),
+                    _ => (0u32, false),
+                };
+                let mut c = Ga10xMidCmdCase {
+                    mode,
+                    kind,
+                    at_state7,
+                    ..Ga10xMidCmdCase::default()
+                };
+
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+                io.write32(bank.fuse_debugctrl, GA10X_TOCTOU_TRIGGER);
+                c.ctrl_after_trigger = io.read32(bank.fuse_ctrl);
+
+                let mut idle_streak = 0u32;
+                let mut done = false;
+                for poll in 0..R11_MAX_SENSE_POLLS {
+                    let ctrl = io.read32(bank.fuse_ctrl);
+                    let dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                    let opt0 = io.read32(opt_base);
+                    let opt1 = io.read32(opt_base + 4);
+                    let stat0 = io.read32(stat_base);
+                    let stat1 = io.read32(stat_base + 4);
+                    let canary = io.read32(SWIFF_CANARY_REG);
+                    c.polls = poll + 1;
+                    if bad(ctrl) {
+                        break;
+                    }
+                    let st = r11_ctrl_state(ctrl) as u32;
+                    c.states_mask |= 1u32 << (st & 0x1f);
+                    if dsov == 0 {
+                        c.saw_dsov_zero = true;
+                    }
+                    if opt0 == 0 || opt1 == 0 {
+                        c.saw_opt_zero = true;
+                    }
+                    if stat0 == 0 || stat1 == 0 {
+                        c.saw_stat_zero = true;
+                    }
+                    if canary != entry_canary {
+                        c.saw_canary_changed = true;
+                    }
+                    let idle =
+                        r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                    if !idle {
+                        c.triggered = true;
+                        idle_streak = 0;
+                    } else if c.triggered {
+                        idle_streak = idle_streak.saturating_add(1);
+                    }
+
+                    let inject_now = !c.injected
+                        && c.triggered
+                        && if at_state7 { st == 7 } else { !idle };
+                    if inject_now {
+                        c.injected = true;
+                        c.inject_state = st;
+                        c.inject_poll = poll + 1;
+                        if kind == 3 {
+                            io.write32(bank.fuse_wdata, SWIFF_STAGEA_CANARY_OP);
+                            c.fuserdata_after_inject = io.read32(ADA_FUSE_DATA);
+                            c.cmd_after_inject = io.read32(bank.fuse_ctrl);
+                        } else {
+                            let cmd = if kind == 1 {
+                                ADA_FUSE_CMD_READ
+                            } else {
+                                FUSE_CTRL_CMD_SENSE_CTRL
+                            };
+                            io.write32(bank.fuse_ctrl, cmd);
+                            c.cmd_after_inject = io.read32(bank.fuse_ctrl);
+                            c.fuserdata_after_inject = io.read32(ADA_FUSE_DATA);
+                        }
+                    }
+                    if c.triggered && idle_streak >= 16 {
+                        done = true;
+                        break;
+                    }
+                    if !c.triggered && poll >= 63 {
+                        done = true;
+                        break;
+                    }
+                }
+                c.timed_out = !done;
+                c.wdata_end = io.read32(bank.fuse_wdata);
+
+                io.write32(bank.fuse_wdata, 0);
+                io.write32(bank.fuse_debugctrl, entry_debugctrl);
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+
+                c.ctrl_end = io.read32(bank.fuse_ctrl);
+                c.dsov_end = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                c.resense_end = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+                c.opt0_end = io.read32(opt_base);
+                c.opt1_end = io.read32(opt_base + 4);
+                c.stat0_end = io.read32(stat_base);
+                c.stat1_end = io.read32(stat_base + 4);
+                c.fuserdata_end = io.read32(ADA_FUSE_DATA);
+                c.canary_end = io.read32(SWIFF_CANARY_REG);
+                if c.canary_end != entry_canary {
+                    c.saw_canary_changed = true;
+                }
+                c.positive = c.saw_dsov_zero
+                    || c.saw_opt_zero
+                    || c.saw_stat_zero
+                    || c.saw_canary_changed
+                    || c.opt0_end == 0
+                    || c.opt1_end == 0
+                    || c.stat0_end == 0
+                    || c.stat1_end == 0
+                    || c.dsov_end == 0;
+                p.cases[mode as usize] = c;
+                p.case_count = p.case_count.saturating_add(1);
+                if c.positive {
+                    p.positive_seen = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if dbg_valid {
+        io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+    }
+    if addr_valid {
+        io.write32(ADA_FUSE_ADDR, entry_addr);
+        p.addr_restored = io.read32(ADA_FUSE_ADDR);
+    }
+    if rd2_valid {
+        io.write32(ADA_FUSE_FUSETIME_RD2, entry_rd2);
+        p.rd2_restored = io.read32(ADA_FUSE_FUSETIME_RD2);
+    }
+    if fuse_wdata == 0 {
+        io.write32(bank.fuse_wdata, 0);
+    }
+    let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+    if !idle {
+        restored_ok = false;
+    }
+    p.ctrl_final = io.read32(bank.fuse_ctrl);
+    p.dsov_final = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    p.resense_final = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    p.opt0_final = io.read32(opt_base);
+    p.opt1_final = io.read32(opt_base + 4);
+    p.stat0_final = io.read32(stat_base);
+    p.stat1_final = io.read32(stat_base + 4);
+    p.fuserdata_final = io.read32(ADA_FUSE_DATA);
+    p.canary_final = io.read32(SWIFF_CANARY_REG);
+    p.wdata_final = io.read32(bank.fuse_wdata);
+    if (dbg_valid && p.debugctrl_restored != entry_debugctrl)
+        || (addr_valid && p.addr_restored != entry_addr)
+        || (rd2_valid && p.rd2_restored != entry_rd2)
+        || !r11_ctrl_is_idle(p.ctrl_final)
+        || p.wdata_final != 0
+    {
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+
+    report.en_sw_before = entry_en_sw;
+    report.en_sw = io.read32(bank.fuse_en_sw_override);
+    report.dis_sw_override = p.dsov_final;
+    report.ada_resense_disable = p.resense_final;
+    report.ada_fuse_ctrl = p.ctrl_final;
+    report.ada_debugctrl = p.debugctrl_restored;
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+    report.ga10x_midcmd_probe = p;
+}
+
+/// Round-19 `PRIV2INTFC` pulse -> target write probe. For each mode it writes
+/// the pulse (if any), then immediately writes OPT_TPC_GPC0/1=0 and reads them
+/// back. Modes 4/5 clear EN_SW_OVERRIDE first; modes 6/7 do the same during a
+/// 0x7880 self-triggered resense. No OTP/FUSE_WDATA/CMD_WRITE is used.
+fn probe_ga10x_p2t_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let plm_d0 = io.read32(GA10X_FUSE_TPC_OPT_PLM);
+    let plm_e0 = io.read32(GA10X_FUSE_DEBUGCTRL_PLM);
+    let plm_f4 = io.read32(GA10X_FUSE_FUSEWDATA_PLM);
+    let plm_f8 = io.read32(GA10X_FUSE_FUSECTRL_PLM);
+    let plm_fc = io.read32(GA10X_FUSE_OPT_PLM);
+    let entry_ctrl = io.read32(bank.fuse_ctrl);
+    let entry_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    let entry_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let entry_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let entry_en_sw = io.read32(bank.fuse_en_sw_override);
+    let entry_priv2 = io.read32(ADA_FUSE_PRIV2INTFC);
+    let entry_debugctrl = io.read32(bank.fuse_debugctrl);
+    let entry_addr = io.read32(ADA_FUSE_ADDR);
+    let entry_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+    let entry_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+    let opt_base = bank.opt_tpc_gpc_disable;
+    let stat_base = bank.status_opt_tpc_gpc;
+    let entry_opt0 = io.read32(opt_base);
+    let entry_opt1 = io.read32(opt_base + 4);
+    let entry_stat0 = io.read32(stat_base);
+    let entry_stat1 = io.read32(stat_base + 4);
+    let fuse_wdata = io.read32(bank.fuse_wdata);
+
+    let dbg_valid = !bad(entry_debugctrl) && entry_debugctrl != u32::MAX;
+    let addr_valid = !bad(entry_addr) && entry_addr != u32::MAX;
+    let rd2_valid = !bad(entry_rd2) && entry_rd2 != u32::MAX;
+    let mut p = Ga10xP2TProbe {
+        ran: true,
+        plm_d0,
+        plm_e0,
+        plm_f4,
+        plm_f8,
+        plm_fc,
+        entry_ctrl,
+        entry_crc,
+        entry_dsov,
+        entry_resense,
+        entry_en_sw,
+        entry_debugctrl,
+        entry_addr,
+        entry_rd1,
+        entry_rd2,
+        entry_opt0,
+        entry_opt1,
+        entry_stat0,
+        entry_stat1,
+        ..Ga10xP2TProbe::default()
+    };
+    let mut restored_ok = true;
+    if !dbg_valid || !addr_valid || !rd2_valid || bad(entry_ctrl) || fuse_wdata != 0 {
+        restored_ok = false;
+    }
+    let gate_ready = gate_open(plm_d0)
+        && gate_open(plm_e0)
+        && gate_open(plm_f4)
+        && gate_open(plm_f8)
+        && gate_open(plm_fc)
+        && r11_ctrl_is_idle(entry_ctrl)
+        && fuse_wdata == 0
+        && dbg_valid
+        && addr_valid
+        && rd2_valid;
+    p.gate_ready = gate_ready;
+
+    if gate_ready {
+        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_TOCTOU_RD2);
+        p.rd2_write = GA10X_TOCTOU_RD2;
+        p.rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+        if p.rd2_rb != GA10X_TOCTOU_RD2 {
+            restored_ok = false;
+        } else {
+            for mode in 0..GA10X_P2T_CASES as u32 {
+                let (drained, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                if !drained || io.read32(bank.fuse_wdata) != 0 {
+                    break;
+                }
+                let (pulse, en_sw_zero, mid_sense) = match mode {
+                    0 => (0u32, false, false),
+                    1 => (1u32, false, false),
+                    2 => (2u32, false, false),
+                    3 => (3u32, false, false),
+                    4 => (1u32, true, false),
+                    5 => (3u32, true, false),
+                    6 => (1u32, false, true),
+                    7 => (3u32, false, true),
+                    _ => (0u32, false, false),
+                };
+                let mut c = Ga10xP2TCase {
+                    mode,
+                    pulse,
+                    en_sw_zero,
+                    mid_sense,
+                    ..Ga10xP2TCase::default()
+                };
+                if en_sw_zero {
+                    io.write32(bank.fuse_en_sw_override, 0);
+                    let _ = io.read32(bank.fuse_en_sw_override);
+                }
+                if mid_sense {
+                    io.write32(bank.fuse_debugctrl, GA10X_TOCTOU_TRIGGER);
+                    c.ctrl_after_pulse = io.read32(bank.fuse_ctrl);
+                    c.triggered = !r11_ctrl_is_idle(c.ctrl_after_pulse);
+                } else {
+                    c.triggered = true;
+                }
+
+                if c.triggered {
+                    if pulse != 0 {
+                        io.write32(ADA_FUSE_PRIV2INTFC, pulse);
+                        c.pulse_rb = io.read32(ADA_FUSE_PRIV2INTFC);
+                    }
+                    io.write32(opt_base, 0);
+                    io.write32(opt_base + 4, 0);
+                    c.wrote_target = true;
+                    c.opt0_after_write = io.read32(opt_base);
+                    c.opt1_after_write = io.read32(opt_base + 4);
+                    if !mid_sense {
+                        c.ctrl_after_pulse = io.read32(bank.fuse_ctrl);
+                    }
+                    c.dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                    c.resense_after = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+                    c.stat0_after = io.read32(stat_base);
+                    c.stat1_after = io.read32(stat_base + 4);
+                }
+                if mid_sense {
+                    let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                    if !idle {
+                        restored_ok = false;
+                    }
+                }
+
+                io.write32(ADA_FUSE_PRIV2INTFC, entry_priv2);
+                io.write32(bank.fuse_en_sw_override, entry_en_sw);
+                io.write32(bank.fuse_debugctrl, entry_debugctrl);
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+
+                c.opt0_end = io.read32(opt_base);
+                c.opt1_end = io.read32(opt_base + 4);
+                c.stat0_end = io.read32(stat_base);
+                c.stat1_end = io.read32(stat_base + 4);
+                c.dsov_end = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                c.ctrl_end = io.read32(bank.fuse_ctrl);
+                c.positive = c.opt0_after_write == 0
+                    || c.opt1_after_write == 0
+                    || c.opt0_end == 0
+                    || c.opt1_end == 0
+                    || c.stat0_after == 0
+                    || c.stat1_after == 0
+                    || c.stat0_end == 0
+                    || c.stat1_end == 0
+                    || c.dsov_after == 0
+                    || c.dsov_end == 0;
+                p.cases[mode as usize] = c;
+                p.case_count = p.case_count.saturating_add(1);
+                if c.positive {
+                    p.positive_seen = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if dbg_valid {
+        io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+    }
+    if addr_valid {
+        io.write32(ADA_FUSE_ADDR, entry_addr);
+        p.addr_restored = io.read32(ADA_FUSE_ADDR);
+    }
+    if rd2_valid {
+        io.write32(ADA_FUSE_FUSETIME_RD2, entry_rd2);
+        p.rd2_restored = io.read32(ADA_FUSE_FUSETIME_RD2);
+    }
+    io.write32(bank.fuse_en_sw_override, entry_en_sw);
+    p.en_sw_restored = io.read32(bank.fuse_en_sw_override);
+    io.write32(ADA_FUSE_PRIV2INTFC, entry_priv2);
+    p.priv2_restored = io.read32(ADA_FUSE_PRIV2INTFC);
+    let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+    if !idle {
+        restored_ok = false;
+    }
+    p.ctrl_final = io.read32(bank.fuse_ctrl);
+    p.dsov_final = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    p.resense_final = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    p.opt0_final = io.read32(opt_base);
+    p.opt1_final = io.read32(opt_base + 4);
+    p.stat0_final = io.read32(stat_base);
+    p.stat1_final = io.read32(stat_base + 4);
+    if (dbg_valid && p.debugctrl_restored != entry_debugctrl)
+        || (addr_valid && p.addr_restored != entry_addr)
+        || (rd2_valid && p.rd2_restored != entry_rd2)
+        || p.en_sw_restored != entry_en_sw
+        || p.priv2_restored != entry_priv2
+        || !r11_ctrl_is_idle(p.ctrl_final)
+    {
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+
+    report.en_sw_before = entry_en_sw;
+    report.en_sw = p.en_sw_restored;
+    report.dis_sw_override = p.dsov_final;
+    report.ada_resense_disable = p.resense_final;
+    report.ada_fuse_ctrl = p.ctrl_final;
+    report.ada_debugctrl = p.debugctrl_restored;
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+    report.ga10x_p2t_probe = p;
+}
+
+fn probe_ga10x_toctou_regs(
+    io: &mut impl CmpIo,
+    bank: &TpcBank,
+    report: &mut TpcEditReport,
+) {
+    let plm_d0 = io.read32(GA10X_FUSE_TPC_OPT_PLM);
+    let plm_e0 = io.read32(GA10X_FUSE_DEBUGCTRL_PLM);
+    let plm_e4 = io.read32(GA10X_FUSE_FUSETIME_PLM);
+    let plm_f8 = io.read32(GA10X_FUSE_FUSECTRL_PLM);
+    let plm_fc = io.read32(GA10X_FUSE_OPT_PLM);
+    let entry_ctrl = io.read32(bank.fuse_ctrl);
+    let entry_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    let entry_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    let entry_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    let entry_debugctrl = io.read32(bank.fuse_debugctrl);
+    let entry_addr = io.read32(ADA_FUSE_ADDR);
+    let entry_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+    let entry_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+    let opt_base = bank.opt_tpc_gpc_disable;
+    let stat_base = bank.status_opt_tpc_gpc;
+    let entry_opt0 = io.read32(opt_base);
+    let entry_opt1 = io.read32(opt_base + 4);
+    let entry_stat0 = io.read32(stat_base);
+    let entry_stat1 = io.read32(stat_base + 4);
+    let fuse_wdata = io.read32(bank.fuse_wdata);
+
+    let dbg_valid = !bad(entry_debugctrl) && entry_debugctrl != u32::MAX;
+    let addr_valid = !bad(entry_addr) && entry_addr != u32::MAX;
+    let rd2_valid = !bad(entry_rd2) && entry_rd2 != u32::MAX;
+    let mut p = Ga10xToctouProbe {
+        ran: true,
+        plm_d0,
+        plm_e0,
+        plm_e4,
+        plm_f8,
+        plm_fc,
+        entry_ctrl,
+        entry_crc,
+        entry_dsov,
+        entry_resense,
+        entry_debugctrl,
+        entry_addr,
+        entry_rd1,
+        entry_rd2,
+        entry_opt0,
+        entry_opt1,
+        entry_stat0,
+        entry_stat1,
+        ..Ga10xToctouProbe::default()
+    };
+    let mut restored_ok = true;
+    if !dbg_valid || !addr_valid || !rd2_valid || bad(entry_ctrl) || fuse_wdata != 0 {
+        restored_ok = false;
+    }
+    let gate_ready = gate_open(plm_d0)
+        && gate_open(plm_e0)
+        && gate_open(plm_e4)
+        && gate_open(plm_f8)
+        && gate_open(plm_fc)
+        && r11_ctrl_is_idle(entry_ctrl)
+        && fuse_wdata == 0
+        && dbg_valid
+        && addr_valid
+        && rd2_valid;
+    p.gate_ready = gate_ready;
+
+    if gate_ready {
+        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_TOCTOU_RD2);
+        p.rd2_write = GA10X_TOCTOU_RD2;
+        p.rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+        if p.rd2_rb != GA10X_TOCTOU_RD2 {
+            restored_ok = false;
+        } else {
+            for mode in 0..GA10X_TOCTOU_CASES as u32 {
+                let (drained, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+                if !drained || io.read32(bank.fuse_wdata) != 0 {
+                    break;
+                }
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+                let mut c = Ga10xToctouCase {
+                    mode,
+                    ..Ga10xToctouCase::default()
+                };
+                io.write32(bank.fuse_debugctrl, GA10X_TOCTOU_TRIGGER);
+                if mode == 9 {
+                    // Immediate window: write the target OPT masks before any
+                    // FUSE_CTRL read, so even a pre-poll state cannot be missed.
+                    io.write32(opt_base, 0);
+                    io.write32(opt_base + 4, 0);
+                    let rb0 = io.read32(opt_base);
+                    let rb1 = io.read32(opt_base + 4);
+                    c.wrote = true;
+                    c.injection_poll = 0;
+                    c.write_count = 1;
+                    c.opt0_after_write = rb0;
+                    c.opt1_after_write = rb1;
+                    if rb0 == 0 {
+                        c.saw_opt0_zero = true;
+                    }
+                    if rb1 == 0 {
+                        c.saw_opt1_zero = true;
+                    }
+                    let ctrl_now = io.read32(bank.fuse_ctrl);
+                    c.injection_state = r11_ctrl_state(ctrl_now) as u32;
+                    let idx = (c.injection_state & 15) as usize;
+                    c.state_write_counts[idx] = 1;
+                }
+                c.ctrl_after_trigger = io.read32(bank.fuse_ctrl);
+                c.dbg_rb = io.read32(bank.fuse_debugctrl);
+
+                let mut idle_streak = 0u32;
+                let mut done = false;
+                for poll in 0..R11_MAX_SENSE_POLLS {
+                    let ctrl = io.read32(bank.fuse_ctrl);
+                    let dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                    let resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+                    let opt0 = io.read32(opt_base);
+                    let opt1 = io.read32(opt_base + 4);
+                    let stat0 = io.read32(stat_base);
+                    let stat1 = io.read32(stat_base + 4);
+                    c.polls = poll + 1;
+                    if bad(ctrl) {
+                        break;
+                    }
+                    let st = r11_ctrl_state(ctrl) as u32;
+                    c.states_mask |= 1u32 << (st & 0x1f);
+                    let st_idx = (st & 15) as usize;
+                    if c.state_first_poll[st_idx] == 0 {
+                        c.state_first_poll[st_idx] = poll + 1;
+                    }
+                    c.state_last_poll[st_idx] = poll + 1;
+                    if dsov == 0 {
+                        c.saw_dsov_zero = true;
+                    }
+                    if resense == 0 {
+                        c.saw_resense_zero = true;
+                    }
+                    if opt0 == 0 {
+                        c.saw_opt0_zero = true;
+                    }
+                    if opt1 == 0 {
+                        c.saw_opt1_zero = true;
+                    }
+                    if stat0 == 0 {
+                        c.saw_stat0_zero = true;
+                    }
+                    if stat1 == 0 {
+                        c.saw_stat1_zero = true;
+                    }
+                    let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                    if !idle {
+                        c.triggered = true;
+                        idle_streak = 0;
+                    } else if c.triggered {
+                        idle_streak = idle_streak.saturating_add(1);
+                    }
+
+                    let inject = if mode >= 10 {
+                        true
+                    } else if mode == 8 {
+                        c.triggered
+                            && ((!idle && (poll % 32 == 0 || !c.wrote))
+                                || idle_streak == 1)
+                    } else {
+                        !c.wrote
+                            && match mode {
+                                0 => false,
+                                1 => c.triggered && !idle,
+                                2 => c.triggered && st == 5,
+                                3 => c.triggered && st == 6,
+                                4 => c.triggered && st == 7,
+                                5 => c.triggered && st == 8,
+                                6 => c.triggered && idle_streak == 1,
+                                7 => c.triggered && idle_streak >= 16,
+                                9 => false,
+                                _ => false,
+                            }
+                    };
+                    if inject {
+                        io.write32(opt_base, 0);
+                        io.write32(opt_base + 4, 0);
+                        let rb0 = io.read32(opt_base);
+                        let rb1 = io.read32(opt_base + 4);
+                        if !c.wrote {
+                            c.wrote = true;
+                            c.injection_state = st;
+                            c.injection_poll = poll + 1;
+                        }
+                        c.opt0_after_write = rb0;
+                        c.opt1_after_write = rb1;
+                        c.write_count = c.write_count.saturating_add(1);
+                        c.state_write_counts[st_idx] =
+                            c.state_write_counts[st_idx].saturating_add(1);
+                        if rb0 == 0 {
+                            c.saw_opt0_zero = true;
+                        }
+                        if rb1 == 0 {
+                            c.saw_opt1_zero = true;
+                        }
+                    }
+                    if c.triggered && idle_streak >= 16 {
+                        done = true;
+                        break;
+                    }
+                    if !c.triggered && poll >= 63 {
+                        done = true;
+                        break;
+                    }
+                }
+                c.timed_out = !done;
+                c.ctrl_end = io.read32(bank.fuse_ctrl);
+                c.dbg_end = io.read32(bank.fuse_debugctrl);
+                c.dsov_end = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                c.resense_end = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+                c.opt0_end = io.read32(opt_base);
+                c.opt1_end = io.read32(opt_base + 4);
+                c.stat0_end = io.read32(stat_base);
+                c.stat1_end = io.read32(stat_base + 4);
+                c.crc_end = io.read32(ADA_FUSE_CRC_STATUS);
+
+                io.write32(bank.fuse_debugctrl, entry_debugctrl);
+                io.write32(ADA_FUSE_ADDR, entry_addr);
+
+                c.positive = c.saw_dsov_zero
+                    || c.saw_resense_zero
+                    || c.saw_opt0_zero
+                    || c.saw_opt1_zero
+                    || c.saw_stat0_zero
+                    || c.saw_stat1_zero
+                    || c.dsov_end == 0
+                    || c.opt0_end == 0
+                    || c.opt1_end == 0
+                    || c.stat0_end == 0
+                    || c.stat1_end == 0
+                    || (c.wrote && (c.opt0_after_write == 0 || c.opt1_after_write == 0));
+                p.cases[mode as usize] = c;
+                p.case_count = p.case_count.saturating_add(1);
+                if c.positive {
+                    p.positive_seen = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if dbg_valid {
+        io.write32(bank.fuse_debugctrl, entry_debugctrl);
+        p.debugctrl_restored = io.read32(bank.fuse_debugctrl);
+    }
+    if addr_valid {
+        io.write32(ADA_FUSE_ADDR, entry_addr);
+        p.addr_restored = io.read32(ADA_FUSE_ADDR);
+    }
+    if rd2_valid {
+        io.write32(ADA_FUSE_FUSETIME_RD2, entry_rd2);
+        p.rd2_restored = io.read32(ADA_FUSE_FUSETIME_RD2);
+    }
+    let (idle, _) = r11_drain_to_idle(io, R11_MAX_SENSE_POLLS);
+    if !idle {
+        restored_ok = false;
+    }
+    p.ctrl_final = io.read32(bank.fuse_ctrl);
+    p.crc_final = io.read32(ADA_FUSE_CRC_STATUS);
+    p.dsov_final = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    p.resense_final = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    p.opt0_final = io.read32(opt_base);
+    p.opt1_final = io.read32(opt_base + 4);
+    p.stat0_final = io.read32(stat_base);
+    p.stat1_final = io.read32(stat_base + 4);
+    if (dbg_valid && p.debugctrl_restored != entry_debugctrl)
+        || (addr_valid && p.addr_restored != entry_addr)
+        || (rd2_valid && p.rd2_restored != entry_rd2)
+        || !r11_ctrl_is_idle(p.ctrl_final)
+    {
+        restored_ok = false;
+    }
+    p.restored_ok = restored_ok;
+
+    report.en_sw_before = io.read32(bank.fuse_en_sw_override);
+    report.en_sw = report.en_sw_before;
+    report.dis_sw_override = p.dsov_final;
+    report.ada_resense_disable = p.resense_final;
+    report.ada_fuse_ctrl = p.ctrl_final;
+    report.ada_debugctrl = p.debugctrl_restored;
+    report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
+    report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
+    report.wdata = io.read32(bank.fuse_wdata);
+    report.ga10x_toctou_probe = p;
+}
+
 fn execute_tpc_edit(
     io: &mut impl CmpIo,
     shadows: &mut [u32; FUSE_SHADOW_COUNT],
+    pre_booter_shadows: Option<&[u32; FUSE_SHADOW_COUNT]>,
     options: TpcEditOptions,
     report: &mut TpcEditReport,
 ) -> Result<(), TpcEditError> {
@@ -3673,13 +7530,290 @@ fn execute_tpc_edit(
     report.requested_gpc_unlock = options.config.gpc_unlock;
     report.ring_requested = options.config.ring_enum;
 
-    let ctrl_reg = io.read32(bank.fuse_ctrl);
+    // Marker-gated GA10x Round-23 zero-voltage-change PMBus writability test.
+    if options.ga10x_r23_vrmwr {
+        report.ga10x_r23_vrmwr.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_r23_vrmwr_regs(io, bank, report);
+        if !report.ga10x_r23_vrmwr.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated GA10x Round-22 strictly read-only hardware recon probe.
+    if options.ga10x_r22_recon {
+        report.ga10x_r22_recon.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_r22_recon_regs(io, bank, report);
+        if !report.ga10x_r22_recon.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated GA10x Round-21 volatile closure probe (Steps A..E;
+    // Step F CLAMP_EN_RESET_CONTROL runs in host phase after log commit).
+    if options.ga10x_r21_probe {
+        report.ga10x_r21_probe.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_r21_regs(io, bank, report);
+        if !report.ga10x_r21_probe.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated GA10x mid-sense command injection probe. The injected
+    // commands are CMD_READ/CMD_SENSE_CTRL or FUSEWDATA staging only; this
+    // path never issues CMD_WRITE, writes OTP, or touches a TPC target.
+    if options.ga10x_midcmd_probe {
+        report.ga10x_midcmd_probe.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_midcmd_regs(io, bank, report);
+        if !report.ga10x_midcmd_probe.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated GA10x PRIV2INTFC pulse -> target write probe.
+    if options.ga10x_p2t_probe {
+        report.ga10x_p2t_probe.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_p2t_regs(io, bank, report);
+        if !report.ga10x_p2t_probe.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated GA10x mid-resense TOCTOU probe. Deliberately aggressive:
+    // it writes OPT_TPC_GPC0/1 during a self-triggered resense window but
+    // still never writes OTP, FUSE_WDATA, or a non-zero FUSE_CTRL command.
+    if options.ga10x_toctou_probe {
+        report.ga10x_toctou_probe.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_toctou_regs(io, bank, report);
+        if !report.ga10x_toctou_probe.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated GA10x PRIV2INTFC transfer probe. Returns before the TPC
+    // target plan or Row-0/1 sense. Only writes PRIV2INTFC/DEBUGCTRL and the
+    // three still-unwritten OPT gate bits (each restored immediately); never
+    // writes a TPC target, FUSE_WDATA, FUSE_CTRL command, or OTP.
+    if options.ga10x_priv2_probe {
+        report.ga10x_priv2_probe.ran = true;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_priv2_regs(io, bank, report);
+        if !report.ga10x_priv2_probe.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    // Marker-gated host debug-override probe. Deliberately returns before
+    // reading the TPC target plan, entering Row-0/1 sense, or touching any
+    // target shadow: the only writes are the two bit-0 debug-enable tests
+    // (each restored immediately) plus the separately opt-in RESHIFT test.
+    if options.ga10x_dbg_probe {
+        report.ga10x_dbg_probe.ran = true;
+        report.ga10x_dbg_probe.reshift_requested = options.ga10x_reshift_probe;
+        if layout.bank != TpcBankKind::Ga10x {
+            return Err(TpcEditError::Preflight);
+        }
+        probe_ga10x_dbg_regs(
+            io,
+            bank,
+            options.ga10x_reshift_probe,
+            options.ga10x_ro_probe,
+            report,
+        );
+        if !report.ga10x_dbg_probe.restored_ok {
+            return Err(TpcEditError::ProbeRestore);
+        }
+        return Ok(());
+    }
+
+    let mut ctrl_reg = io.read32(bank.fuse_ctrl);
+    report.ada_probe.ctrl_entry_before_drain = ctrl_reg;
+    if layout.bank == TpcBankKind::Ga10x
+        && options.ga10x_sense_probe
+        && !poison(ctrl_reg)
+    {
+        // Round 7: capture L3 exit state before draining/restoring any
+        // diagnostic bits armed by the payload (DEBUGCTRL=0xa2, FUSE_ADDR=0,
+        // CMD_READ, CMD_SENSE_CTRL, PRIV2INTFC=1, OVR 0x820a40/44).
+        let entry_dbg = io.read32(bank.fuse_debugctrl);
+        let entry_addr = io.read32(ADA_FUSE_ADDR);
+        let entry_rdata = io.read32(ADA_FUSE_DATA);
+        let entry_priv2 = io.read32(ADA_FUSE_PRIV2INTFC);
+        let entry_ovr0 = io.read32(ADA_TPC_OVR_BASE);
+        let entry_ovr1 = io.read32(ADA_TPC_OVR_BASE + 4);
+        let entry_stat0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+        let entry_stat1 = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+        let entry_iff_sw = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+        let entry_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+        let entry_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+        let entry_sec_mon = io.read32(GA10X_FUSE_SECURITY_MONITOR);
+        let entry_quadro = io.read32(GA10X_FEAT_OVR_QUADRO);
+        let entry_readout0 = io.read32(GA10X_FEAT_READOUT_0);
+        report.ada_probe.r7_entry_dbg = entry_dbg;
+        report.ada_probe.r7_entry_addr = entry_addr;
+        report.ada_probe.r7_entry_rdata = entry_rdata;
+        report.ada_probe.r7_entry_priv2 = entry_priv2;
+        report.ada_probe.r7_entry_ovr0 = entry_ovr0;
+        report.ada_probe.r7_entry_ovr1 = entry_ovr1;
+        report.ada_probe.r7_entry_stat0 = entry_stat0;
+        report.ada_probe.r7_entry_stat1 = entry_stat1;
+        report.ada_probe.r7_priv2_cleared = entry_priv2;
+        report.ada_probe.r7_ovr0_restored = entry_ovr0;
+        report.ada_probe.r7_ovr1_restored = entry_ovr1;
+        report.ada_probe.r8_entry_iff_sw = entry_iff_sw;
+        report.ada_probe.r8_entry_rd1 = entry_rd1;
+        report.ada_probe.r8_entry_rd2 = entry_rd2;
+        report.ada_probe.r8_entry_sec_mon = entry_sec_mon;
+        report.ada_probe.r8_entry_quadro = entry_quadro;
+        report.ada_probe.r8_entry_readout0 = entry_readout0;
+
+        // Restore FUSETIME_RD1/RD2 FIRST (before polling FUSE_CTRL!), so a
+        // zeroed FUSETIME never traps FUSE_CTRL in STATE_READ_HOLD (0x08).
+        if !bad(entry_rd1) && entry_rd1 == 0 {
+            io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+        }
+        if !bad(entry_rd2) && entry_rd2 == 0 {
+            io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+        }
+
+        // If an experimental L3 payload issued CMD_READ (1) or
+        // CMD_SENSE_CTRL (3) right before returning, wait for IDLE and clear
+        // the completed CMD bits back to IDLE (0). Never touches CMD_WRITE (2).
+        ctrl_reg = io.read32(bank.fuse_ctrl);
+        if (ctrl_reg & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE {
+            for _ in 0..5000u32 {
+                io.delay_us(10);
+                ctrl_reg = io.read32(bank.fuse_ctrl);
+                if poison(ctrl_reg)
+                    || (ctrl_reg & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+                {
+                    break;
+                }
+            }
+        }
+        let cmd_bits = ctrl_reg & FUSE_CTRL_CMD_MASK;
+        if !poison(ctrl_reg)
+            && (ctrl_reg & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+            && (cmd_bits == FUSE_CTRL_CMD_SENSE_CTRL || cmd_bits == ADA_FUSE_CMD_READ)
+        {
+            io.write32(bank.fuse_ctrl, 0);
+            ctrl_reg = io.read32(bank.fuse_ctrl);
+            report.ada_probe.ctrl_entry_drained = true;
+        }
+
+        // If L3 SEC2 latched DEBUGCTRL.RWL (0x2), capture the 8 RIR macro rows
+        // via CMD_READ before clearing RWL / SKIP_RECORDS back to 0.
+        if !bad(entry_dbg) && (entry_dbg & FUSE_DEBUGCTRL_RWL) != 0 {
+            let mut rir = [0u32; 8];
+            for (row, slot) in rir.iter_mut().enumerate() {
+                io.write32(ADA_FUSE_ADDR, row as u32);
+                let (res, _) =
+                    fuse_cmd_at_trace(io, bank.fuse_ctrl, bank.fuse_wdata, ADA_FUSE_CMD_READ);
+                *slot = res.unwrap_or(0xdead_beef);
+            }
+            report.ada_probe.r7_rir_read = true;
+            report.ada_probe.r7_rir_rows = rir;
+        }
+
+        // Clear any L3-armed Round 7/8 DEBUGCTRL bits cleanly (leave bit 5
+        // intact if it latched so the existing DSOV=0 / pre-armed DEBUGCTRL
+        // path sees it).
+        let clear_dbg_mask = GA10X_DEBUGCTRL_ALL_DEFINED | FUSE_DEBUGCTRL_RWL;
+        if !bad(entry_dbg) && (entry_dbg & clear_dbg_mask) != 0 {
+            io.write32(bank.fuse_debugctrl, entry_dbg & !clear_dbg_mask);
+        }
+
+        // Clear L3-armed IFF_SW_FUSING (0x820088).
+        if !bad(entry_iff_sw) && entry_iff_sw != 0 {
+            io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        }
+
+        // Clear L3-armed PRIV2INTFC if non-zero.
+        if !bad(entry_priv2) && entry_priv2 != 0 {
+            io.write32(ADA_FUSE_PRIV2INTFC, 0);
+            report.ada_probe.r7_priv2_cleared = io.read32(ADA_FUSE_PRIV2INTFC);
+        }
+
+        // Restore FUSE_ADDR back to the IFF top row (e.g. 0x23f) if L3 moved
+        // it to row 0 for CMD_READ.
+        let iff = io.read32(ADA_FUSE_IFF_RECORD);
+        let iff_hi = (iff >> 16) & 0xfff;
+        if !bad(entry_addr) && entry_addr == 0 && !bad(iff) && iff_hi != 0 {
+            io.write32(ADA_FUSE_ADDR, iff_hi);
+        }
+
+        // Reversible OVR (0x820a40/44) probe & cleanup: if L3 latched OVR=1
+        // without clearing STATUS_OPT_TPC_GPC0/1, restore OVR=0; if L3 did not
+        // latch OVR=1, run a reversible PL0 OVR=1 write/readback/restore check.
+        if !bad(entry_ovr0) && entry_ovr0 != 0 && entry_stat0 != 0 {
+            io.write32(ADA_TPC_OVR_BASE, 0);
+            report.ada_probe.r7_ovr0_restored = io.read32(ADA_TPC_OVR_BASE);
+        } else if !bad(entry_ovr0) && entry_ovr0 == 0 {
+            io.write32(ADA_TPC_OVR_BASE, 1);
+            report.ada_probe.r7_pl0_ovr0_rb = io.read32(ADA_TPC_OVR_BASE);
+            report.ada_probe.r7_pl0_ovr0_stat0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+            io.write32(ADA_TPC_OVR_BASE, 0);
+            report.ada_probe.r7_ovr0_restored = io.read32(ADA_TPC_OVR_BASE);
+        }
+        if !bad(entry_ovr1) && entry_ovr1 != 0 && entry_stat1 != 0 {
+            io.write32(ADA_TPC_OVR_BASE + 4, 0);
+            report.ada_probe.r7_ovr1_restored = io.read32(ADA_TPC_OVR_BASE + 4);
+        }
+    }
     let orig_dbg = io.read32(bank.fuse_debugctrl);
     let en_sw_before = io.read32(bank.fuse_en_sw_override);
     let wdata = io.read32(bank.fuse_wdata);
     report.en_sw_before = en_sw_before;
     report.debugctrl_before = orig_dbg;
     report.wdata = wdata;
+
+    // Round 6: always diff the 960 shadow words (0x820100..0x820ffc) against
+    // the pre-booter snapshot right on entry so any L3 shadow write or L3
+    // CMD_SENSE_CTRL movement is recorded even when DSOV stays 1.
+    if let Some(pre) = pre_booter_shadows {
+        let mut diff_count = 0u32;
+        for (index, &before) in pre.iter().enumerate() {
+            let offset = bank.shadow_start + (index as u32) * 4;
+            let after = io.read32(offset);
+            if after != before {
+                if (diff_count as usize) < TPC_MAX_LOGGED_RESTORE_FAILURES {
+                    report.ada_probe.pre_post_diffs[diff_count as usize] = TpcShadowFailure {
+                        offset,
+                        pre: before,
+                        after,
+                    };
+                }
+                diff_count += 1;
+            }
+        }
+        report.ada_probe.pre_post_diff_count = diff_count;
+    }
 
     // Ada floor-sweep evidence only shows software can add disables (the
     // fuse layer still wins); unlocking TPCs on Ada is not supported in this
@@ -3935,6 +8069,7 @@ fn execute_tpc_edit(
         }
         return Ok(());
     }
+    let mut ga10x_dsov_already_clear = false;
     if layout.bank == TpcBankKind::Ga10x {
         // Read-only probe record always populated (even when the payload's
         // direct GPC0.TPC0 write already produced changed=false).
@@ -3946,7 +8081,12 @@ fn execute_tpc_edit(
         report.wdata = io.read32(bank.fuse_wdata);
         report.priv_sec_en = io.read32(bank.fuse_opt_priv_sec_en);
         report.gsp_dbg_dis = io.read32(bank.fuse_opt_gsp_debug_dis);
-        if any_change && report.ada_resense_disable != 0 {
+        ga10x_dsov_already_clear = !bad(report.dis_sw_override) && report.dis_sw_override == 0;
+        if any_change
+            && !ga10x_dsov_already_clear
+            && report.ada_resense_disable != 0
+            && !options.ga10x_sense_probe
+        {
             // Readback gate promised for the GA102 probe: a payload that
             // rejected the heavy-secure 0x821058=0 write leaves the resense
             // gate locked; do not issue DEBUGCTRL bit5 / FUSE_CTRL=3 or any
@@ -3981,122 +8121,201 @@ fn execute_tpc_edit(
         return Ok(());
     }
 
-    if layout.bank == TpcBankKind::Ada {
-        probe_ada_fuse_controller(io, bank, report)?;
-    }
+    if !ga10x_dsov_already_clear {
+        let run_controller_probe = layout.bank == TpcBankKind::Ada
+            || (layout.bank == TpcBankKind::Ga10x && options.ga10x_sense_probe);
+        if run_controller_probe {
+            probe_ada_fuse_controller(io, bank, shadows, report)?;
+        }
 
-    for (index, slot) in shadows.iter_mut().enumerate() {
-        *slot = io.read32(bank.shadow_start + (index as u32) * 4);
-    }
-    let mut sense_dbg = orig_dbg | FUSE_DEBUGCTRL_SENSE_ZERO;
-    if layout.bank == TpcBankKind::Ada && report.ada_probe.zero_read_works_bit22_clear() {
-        // If bit 5 alone did not zero the OTP read but clearing Ada's bit 22
-        // together with bit 5 did, use that value for the one sense attempt.
-        if !report.ada_probe.zero_read_works() {
-            sense_dbg = (orig_dbg & !ADA_FUSE_DEBUGCTRL_BIT22)
-                | FUSE_DEBUGCTRL_SENSE_ZERO;
+        for (index, slot) in shadows.iter_mut().enumerate() {
+            *slot = io.read32(bank.shadow_start + (index as u32) * 4);
         }
-    }
-    report.debugctrl_sense_used = sense_dbg;
-    if layout.bank == TpcBankKind::Ada
-        && report.ada_probe.resense_clearable()
-    {
-        // If the probe showed SECURE_FUSE_RESENSE_DISABLE accepts 0, clear
-        // it for the sense attempt; the restore below puts it back.
-        io.write32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, 0);
-        report.resense_cleared_for_sense =
-            io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE) == 0;
-    }
-    io.write32(bank.fuse_debugctrl, sense_dbg);
-    report.debugctrl_armed = io.read32(bank.fuse_debugctrl);
-    let (sense_result, sense_trace) =
-        fuse_sense_ctrl_at_trace(io, bank.fuse_ctrl, bank.fuse_wdata);
-    report.fuse_ctrl_after_cmd = sense_trace.ctrl_after_cmd;
-    report.fuse_ctrl_at_idle = sense_trace.ctrl_at_idle;
-    report.fuse_ctrl_sense_saw_nonidle = sense_trace.saw_nonidle;
-    report.fuse_ctrl_sense_polls = sense_trace.polls;
-    io.write32(bank.fuse_debugctrl, orig_dbg);
-    report.debugctrl_after = io.read32(bank.fuse_debugctrl);
-    if layout.bank == TpcBankKind::Ada
-        && !bad(report.ada_probe.resense_disable)
-        && report.ada_probe.resense_disable != u32::MAX
-    {
-        // SECURE_FUSE_RESENSE_DISABLE (0x821058) sits outside the 960-shadow
-        // window. A successful Row-0 sense may zero it, and the probe may
-        // have cleared it before the sense; restore the pre-probe value on
-        // every path where it changed.
-        let wanted = report.ada_probe.resense_disable;
-        if io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE) != wanted {
-            io.write32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, wanted);
+        let mut sense_dbg = orig_dbg | FUSE_DEBUGCTRL_SENSE_ZERO;
+        if run_controller_probe && report.ada_probe.zero_read_works_bit22_clear() {
+            // If bit 5 alone did not zero the OTP read but clearing bit 22
+            // together with bit 5 did, use that value for the one sense attempt.
+            if !report.ada_probe.zero_read_works() {
+                sense_dbg = (orig_dbg & !ADA_FUSE_DEBUGCTRL_BIT22)
+                    | FUSE_DEBUGCTRL_SENSE_ZERO;
+            }
         }
-        let rb = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
-        report.resense_restore_ok = Some(rb == wanted);
-        if rb != wanted {
-            return Err(TpcEditError::ProbeRestore);
+        report.debugctrl_sense_used = sense_dbg;
+        if run_controller_probe && report.ada_probe.resense_clearable() {
+            // If the probe showed SECURE_FUSE_RESENSE_DISABLE accepts 0, clear
+            // it for the sense attempt; the restore below puts it back on Ada.
+            io.write32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, 0);
+            report.resense_cleared_for_sense =
+                io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE) == 0;
         }
-    }
-    sense_result.map_err(map_fuse_cmd_error)?;
+        io.write32(bank.fuse_debugctrl, sense_dbg);
+        report.debugctrl_armed = io.read32(bank.fuse_debugctrl);
+        let (sense_result, sense_trace) =
+            fuse_sense_ctrl_at_trace(io, bank.fuse_ctrl, bank.fuse_wdata);
+        report.fuse_ctrl_after_cmd = sense_trace.ctrl_after_cmd;
+        report.fuse_ctrl_at_idle = sense_trace.ctrl_at_idle;
+        report.fuse_ctrl_sense_saw_nonidle = sense_trace.saw_nonidle;
+        report.fuse_ctrl_sense_polls = sense_trace.polls;
+        let restore_dbg = if layout.bank == TpcBankKind::Ga10x {
+            orig_dbg & !FUSE_DEBUGCTRL_SENSE_ZERO
+        } else {
+            orig_dbg
+        };
+        io.write32(bank.fuse_debugctrl, restore_dbg);
+        report.debugctrl_after = io.read32(bank.fuse_debugctrl);
+        if layout.bank == TpcBankKind::Ada
+            && !bad(report.ada_probe.resense_disable)
+            && report.ada_probe.resense_disable != u32::MAX
+        {
+            // SECURE_FUSE_RESENSE_DISABLE (0x821058) sits outside the 960-shadow
+            // window. A successful Row-0 sense may zero it, and the probe may
+            // have cleared it before the sense; restore the pre-probe value on
+            // every path where it changed.
+            let wanted = report.ada_probe.resense_disable;
+            if io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE) != wanted {
+                io.write32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, wanted);
+            }
+            let rb = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+            report.resense_restore_ok = Some(rb == wanted);
+            if rb != wanted {
+                return Err(TpcEditError::ProbeRestore);
+            }
+        }
+        sense_result.map_err(map_fuse_cmd_error)?;
 
-    let mut changed_by_sense = 0u32;
-    for (index, &pre) in shadows.iter().enumerate() {
-        let offset = bank.shadow_start + (index as u32) * 4;
-        if io.read32(offset) != pre {
-            changed_by_sense = changed_by_sense.saturating_add(1);
+        let mut changed_by_sense = 0u32;
+        for (index, &pre) in shadows.iter().enumerate() {
+            let offset = bank.shadow_start + (index as u32) * 4;
+            if io.read32(offset) != pre {
+                changed_by_sense = changed_by_sense.saturating_add(1);
+            }
         }
-    }
-    report.shadows_changed_by_sense = changed_by_sense;
-    if layout.bank == TpcBankKind::Ga10x {
-        // A host FUSE_CTRL=3 write that stays IDLE still returns through the
-        // bounded poll as a no-op; refuse target writes unless the resense
-        // actually moved the DSOV latch (same evidence the Turing path gets
-        // from the target write read-back, checked before writing here).
-        let dsov = io.read32(bank.fuse_ctrl + 0x84);
-        report.dis_sw_override = dsov;
-        if bad(dsov) || dsov != 0 {
-            return Err(TpcEditError::ResenseNoEffect);
+        report.shadows_changed_by_sense = changed_by_sense;
+        if layout.bank == TpcBankKind::Ga10x {
+            // A host FUSE_CTRL=3 write that stays IDLE still returns through the
+            // bounded poll as a no-op; refuse target writes unless the resense
+            // actually moved the DSOV latch (same evidence the Turing path gets
+            // from the target write read-back, checked before writing here).
+            let dsov = io.read32(bank.fuse_ctrl + 0x84);
+            report.dis_sw_override = dsov;
+            if bad(dsov) || dsov != 0 {
+                return Err(TpcEditError::ResenseNoEffect);
+            }
         }
-    }
 
-    io.write32(bank.fuse_en_sw_override, 1);
-    report.en_sw_forced = true;
-    if io.read32(bank.fuse_en_sw_override) != 1 {
-        return Err(TpcEditError::ShadowVerify);
-    }
-    let mut restored = 0u32;
-    let mut restore_failed = 0u32;
-    for (index, &pre) in shadows.iter().enumerate() {
-        let offset = bank.shadow_start + (index as u32) * 4;
-        if let Some(slot) = non_overridable_slot(offset) {
-            let after = io.read32(offset);
-            report.non_overridable_after[slot] = after;
-            if !poison(pre) && pre != u32::MAX {
-                if pre != 0 && after == 0 {
-                    report.non_overridable_dropped += 1;
-                } else if after != pre {
+        io.write32(bank.fuse_en_sw_override, 1);
+        report.en_sw_forced = true;
+        if io.read32(bank.fuse_en_sw_override) != 1 {
+            return Err(TpcEditError::ShadowVerify);
+        }
+        if layout.bank == TpcBankKind::Ga10x && report.debugctrl_after != restore_dbg {
+            // If payload pre-armed DEBUGCTRL=0x20 under wsec_dbg=1 and wsec_dbg
+            // still gates PL0 writes after sense, temporarily clear wsec_dbg=0
+            // under EN_SW_OVERRIDE=1, clear DEBUGCTRL back to restore_dbg (0),
+            // and let the 960-shadow restore loop below put wsec_dbg=1 back.
+            io.write32(ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE, 0);
+            io.write32(bank.fuse_debugctrl, restore_dbg);
+            report.debugctrl_after = io.read32(bank.fuse_debugctrl);
+        }
+        let mut restored = 0u32;
+        let mut restore_failed = 0u32;
+        for (index, &pre) in shadows.iter().enumerate() {
+            let offset = bank.shadow_start + (index as u32) * 4;
+            if let Some(slot) = non_overridable_slot(offset) {
+                let after = io.read32(offset);
+                report.non_overridable_after[slot] = after;
+                if !poison(pre) && pre != u32::MAX {
+                    if pre != 0 && after == 0 {
+                        report.non_overridable_dropped += 1;
+                    } else if after != pre {
+                        restore_failed += 1;
+                        record_tpc_edit_restore_failure(report, offset, pre, after);
+                    }
+                }
+                continue;
+            }
+            if poison(pre) || pre == u32::MAX {
+                continue;
+            }
+            if io.read32(offset) != pre {
+                io.write32(offset, pre);
+                let after = io.read32(offset);
+                if after == pre {
+                    restored += 1;
+                } else {
                     restore_failed += 1;
                     record_tpc_edit_restore_failure(report, offset, pre, after);
                 }
             }
-            continue;
         }
-        if poison(pre) || pre == u32::MAX {
-            continue;
+        report.shadows_restored = restored;
+        report.shadow_restore_failed = restore_failed;
+        if restore_failed != 0 {
+            return Err(TpcEditError::ShadowRestore);
         }
-        if io.read32(offset) != pre {
-            io.write32(offset, pre);
-            let after = io.read32(offset);
-            if after == pre {
-                restored += 1;
-            } else {
-                restore_failed += 1;
-                record_tpc_edit_restore_failure(report, offset, pre, after);
+    } else {
+        // Payload already cleared DSOV directly (e.g. via L3 CMD_SENSE_CTRL);
+        // ensure EN_SW_OVERRIDE=1, clear any L3-armed DEBUGCTRL bit5, and if a
+        // pre-booter 960-shadow snapshot was captured, restore any Row-0
+        // security shadows that dropped during L3 sense before editing targets.
+        io.write32(bank.fuse_en_sw_override, 1);
+        report.en_sw_forced = true;
+        if io.read32(bank.fuse_en_sw_override) != 1 {
+            return Err(TpcEditError::ShadowVerify);
+        }
+        if layout.bank == TpcBankKind::Ga10x && (orig_dbg & FUSE_DEBUGCTRL_SENSE_ZERO) != 0 {
+            let restore_dbg = orig_dbg & !FUSE_DEBUGCTRL_SENSE_ZERO;
+            io.write32(bank.fuse_debugctrl, restore_dbg);
+            let mut dbg_rb = io.read32(bank.fuse_debugctrl);
+            if dbg_rb != restore_dbg {
+                io.write32(ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE, 0);
+                io.write32(bank.fuse_debugctrl, restore_dbg);
+                dbg_rb = io.read32(bank.fuse_debugctrl);
+            }
+            report.debugctrl_after = dbg_rb;
+        }
+        if let Some(pre_snap) = pre_booter_shadows {
+            let mut restored = 0u32;
+            let mut restore_failed = 0u32;
+            let mut changed_by_sense = 0u32;
+            for (index, &pre) in pre_snap.iter().enumerate() {
+                let offset = bank.shadow_start + (index as u32) * 4;
+                if let Some(slot) = non_overridable_slot(offset) {
+                    let after = io.read32(offset);
+                    report.non_overridable_after[slot] = after;
+                    if !poison(pre) && pre != u32::MAX && pre != after {
+                        changed_by_sense = changed_by_sense.saturating_add(1);
+                        if pre != 0 && after == 0 {
+                            report.non_overridable_dropped += 1;
+                        } else {
+                            restore_failed += 1;
+                            record_tpc_edit_restore_failure(report, offset, pre, after);
+                        }
+                    }
+                    continue;
+                }
+                if poison(pre) || pre == u32::MAX {
+                    continue;
+                }
+                if io.read32(offset) != pre {
+                    changed_by_sense = changed_by_sense.saturating_add(1);
+                    io.write32(offset, pre);
+                    let after = io.read32(offset);
+                    if after == pre {
+                        restored += 1;
+                    } else {
+                        restore_failed += 1;
+                        record_tpc_edit_restore_failure(report, offset, pre, after);
+                    }
+                }
+            }
+            report.shadows_changed_by_sense = changed_by_sense;
+            report.shadows_restored = restored;
+            report.shadow_restore_failed = restore_failed;
+            if restore_failed != 0 {
+                return Err(TpcEditError::ShadowRestore);
             }
         }
-    }
-    report.shadows_restored = restored;
-    report.shadow_restore_failed = restore_failed;
-    if restore_failed != 0 {
-        return Err(TpcEditError::ShadowRestore);
     }
 
     report.target_changed = true;
@@ -4328,8 +8547,17 @@ pub fn run_tpc_edit(
     shadows: &mut [u32; FUSE_SHADOW_COUNT],
     options: TpcEditOptions,
 ) -> TpcEditReport {
+    run_tpc_edit_with_pre_shadows(io, shadows, None, options)
+}
+
+pub fn run_tpc_edit_with_pre_shadows(
+    io: &mut impl CmpIo,
+    shadows: &mut [u32; FUSE_SHADOW_COUNT],
+    pre_booter_shadows: Option<&[u32; FUSE_SHADOW_COUNT]>,
+    options: TpcEditOptions,
+) -> TpcEditReport {
     let mut report = TpcEditReport::new();
-    let work = execute_tpc_edit(io, shadows, options, &mut report);
+    let work = execute_tpc_edit(io, shadows, pre_booter_shadows, options, &mut report);
     if work.is_err() {
         let layout = tpc_die_layout(io.read32(0));
         if report.target_changed {
@@ -4441,4 +8669,3261 @@ pub fn run_tpc_edit(
     }
     report.result = Ok(());
     report
+}
+
+// ===========================================================================
+// Round 10 GA102 TEST-SWIFF-CANARY (volatile SW-IFF SRAM overlay probe)
+// ===========================================================================
+//
+// HARD ZERO-OTP INVARIANTS:
+// - NEVER issues FUSE_CTRL CMD_WRITE (0x2); the dedicated read helper hardcodes
+//   literal `ADA_FUSE_CMD_READ` (0x1) and `0` (CMD_IDLE) only.
+// - NEVER writes `NV_PGC6_BSI_FUSEPS18_CTRL` (`0x11802c`).
+// - Uses ONLY volatile SW-IFF SRAM writes (`IFF_SW_FUSING` `0x820088`) and
+//   always zeroes `FUSEWDATA` (`0x82000c`) and clears `IFF_SW_FUSING` before
+//   any FLR or probe exit.
+// - On non-hit (`SRAM_BLOCKED_AT_DSOV1`) or any preflight/verify abort,
+//   restores `IFF_RECORD=0x023f021e`, `FUSEADDR=0x23f`, `EN_SW_OVERRIDE=1`,
+//   verifies `CMD_READ(0x21e) == stock[0]`, and issues ZERO internal FLRs.
+
+/// Encode a 32-bit GA102/GA100 IFF `WRITE_IMM` (`0x3D`) header word for a
+/// 4-byte-aligned 28-bit BAR0 register offset `addr`.
+/// Grammar (`docs/evidence/fuserow-iff-grammar/README.md` & `scrameta/iff_apply`):
+///   `op = word & 0x3f` (`0x3d` = 2-word `WRITE_IMM`, `0x3c` = 3-word `RMW`)
+///   `addr = (word & 0xffff_ffc0) >> 4`
+///   `word = ((addr >> 2) << 6) | 0x3d` (`(addr << 4) | 0x3d`)
+pub const fn swiff_encode_write_imm(addr: u32) -> u32 {
+    ((addr >> 2) << 6) | 0x3d
+}
+
+pub const fn swiff_decode_addr(word: u32) -> u32 {
+    (word & 0xffff_ffc0) >> 4
+}
+
+pub const fn swiff_decode_op(word: u32) -> u32 {
+    word & 0x3f
+}
+
+pub const SWIFF_PLM_E0: u32 = 0x0082_00e0;
+pub const SWIFF_PLM_F4: u32 = 0x0082_00f4;
+pub const SWIFF_PLM_F8: u32 = 0x0082_00f8;
+pub const SWIFF_PLM_FC: u32 = 0x0082_00fc;
+pub const SWIFF_FEAT_PLM: u32 = 0x0082_3804;
+pub const SWIFF_FEAT_SS0: u32 = 0x0082_381c;
+pub const SWIFF_FEAT_SS1: u32 = 0x0082_3820;
+
+pub const SWIFF_STOCK_START: u32 = 0x21e; // 542
+pub const SWIFF_STOCK_LAST: u32 = 0x23f; // 575
+pub const SWIFF_STOCK_COUNT: usize = 34; // 542..=575 inclusive
+pub const SWIFF_STOCK_IFF_RECORD: u32 = (SWIFF_STOCK_LAST << 16) | SWIFF_STOCK_START; // 0x023f_021e
+
+pub const SWIFF_STAGEA_START: u32 = 0x21c; // 540
+pub const SWIFF_STAGEA_COUNT: usize = 36; // 540..=575 inclusive
+pub const SWIFF_STAGEA_IFF_RECORD: u32 = (SWIFF_STOCK_LAST << 16) | SWIFF_STAGEA_START; // 0x023f_021c
+pub const SWIFF_CANARY_REG: u32 = 0x0000_1480;
+pub const SWIFF_STAGEA_CANARY_OP: u32 = swiff_encode_write_imm(SWIFF_CANARY_REG); // 0x0001_483d
+pub const SWIFF_STAGEA_CANARY_VAL: u32 = 0xcafe_babe;
+pub const SWIFF_STAGEA_PRE_FLR_SENTINEL: u32 = 0x1111_2222;
+
+pub const SWIFF_STAGEB_START: u32 = 0x216; // 534
+pub const SWIFF_STAGEB_COUNT: usize = 42; // 534..=575 inclusive
+pub const SWIFF_STAGEB_IFF_RECORD: u32 = (SWIFF_STOCK_LAST << 16) | SWIFF_STAGEB_START; // 0x023f_0216
+pub const SWIFF_STAGEB_EN_SW_OP: u32 = swiff_encode_write_imm(ADA_FUSE_EN_SW_OVERRIDE); // 0x0820_043d
+pub const SWIFF_STAGEB_RESENSE_OP: u32 =
+    swiff_encode_write_imm(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE); // 0x0821_05bd
+pub const SWIFF_STAGEB_TPC0_OP: u32 = swiff_encode_write_imm(ADA_TPC_OPT_DISABLE_BASE); // 0x0820_763d
+pub const SWIFF_STAGEB_TPC1_OP: u32 = swiff_encode_write_imm(ADA_TPC_OPT_DISABLE_BASE + 4); // 0x0820_767d
+
+// Round 24 full-window SW-IFF install. The public GA100 applier writes the
+// whole START..LAST window through FUSEADDR/FUSEWDATA/IFF_SW_FUSING and only
+// reads it back after every slot is populated. Round 10 instead required a
+// single-word CMD_READ hit before it would ever stage the full window, so the
+// full-window path was never actually tested on this FE. These windows prepend
+// attacker records to copies of the complete factory stream (0x21e..=0x23f),
+// so an armed overlay still contains the factory interpreter program.
+pub const SWIFF_R24_STAGEA_START: u32 = 0x21a; // 538
+pub const SWIFF_R24_STAGEA_COUNT: usize = 38; // 538..=575 inclusive
+pub const SWIFF_R24_STAGEA_IFF_RECORD: u32 =
+    (SWIFF_STOCK_LAST << 16) | SWIFF_R24_STAGEA_START; // 0x023f_021a
+pub const SWIFF_R24_STAGEB_START: u32 = 0x214; // 532
+pub const SWIFF_R24_STAGEB_COUNT: usize = 44; // 532..=575 inclusive
+pub const SWIFF_R24_STAGEB_IFF_RECORD: u32 =
+    (SWIFF_STOCK_LAST << 16) | SWIFF_R24_STAGEB_START; // 0x023f_0214
+pub const SWIFF_R24_STAGEB_CANARY_VAL: u32 = 0xdead_beef;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SwiffOrder {
+    None,
+    Order1IffApply,
+    Order2StrobeFirst,
+    Order3EnSwOffReadback,
+    Order4FullHold,
+}
+
+impl SwiffOrder {
+    pub const fn label(self) -> &'static str {
+        match self {
+            SwiffOrder::None => "none",
+            SwiffOrder::Order1IffApply => "order1_iff_apply",
+            SwiffOrder::Order2StrobeFirst => "order2_strobe_first",
+            SwiffOrder::Order3EnSwOffReadback => "order3_ensw0_readback",
+            SwiffOrder::Order4FullHold => "order4_full_hold",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Round10Outcome {
+    PreflightAborted,
+    StockReadAborted,
+    SramBlockedAtDsov1,
+    StageAHitIffRecStuck,
+    StageAHitVerifyMismatch,
+    StageAFlrFailed,
+    StageAFlrNoReplay,
+    StageAFlrHitPlmClosed,
+    StageBVerifyMismatch,
+    StageBFlrFailed,
+    StageBFlrDone,
+}
+
+impl Round10Outcome {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Round10Outcome::PreflightAborted => "PREFLIGHT_ABORTED",
+            Round10Outcome::StockReadAborted => "STOCK_READ_ABORTED",
+            Round10Outcome::SramBlockedAtDsov1 => "SRAM_BLOCKED_AT_DSOV1",
+            Round10Outcome::StageAHitIffRecStuck => "STAGEA_HIT_IFF_REC_STUCK",
+            Round10Outcome::StageAHitVerifyMismatch => "STAGEA_HIT_VERIFY_MISMATCH",
+            Round10Outcome::StageAFlrFailed => "STAGEA_FLR_FAILED",
+            Round10Outcome::StageAFlrNoReplay => "STAGEA_FLR_NO_REPLAY",
+            Round10Outcome::StageAFlrHitPlmClosed => "STAGEA_FLR_HIT_PLM_CLOSED",
+            Round10Outcome::StageBVerifyMismatch => "STAGEB_VERIFY_MISMATCH",
+            Round10Outcome::StageBFlrFailed => "STAGEB_FLR_FAILED",
+            Round10Outcome::StageBFlrDone => "STAGEB_FLR_DONE",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Round10SwiffReport {
+    pub outcome: Round10Outcome,
+    pub flr_done: bool,
+    pub flr_error: bool,
+    // Pre-state
+    pub boot0: u32,
+    pub plm_e0: u32,
+    pub plm_f4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub en_sw_pre: u32,
+    pub iff_rec_pre: u32,
+    pub dsov_pre: u32,
+    pub iff_sw_pre: u32,
+    pub fuse_ctrl_pre: u32,
+    pub fuse_addr_pre: u32,
+    pub resense_pre: u32,
+    pub sbfe_pre: u32,
+    pub priv_sec_pre: u32,
+    pub wdata_sec_pre: u32,
+    pub ctrl_sec_pre: u32,
+    pub dbg_sec_pre: u32,
+    pub swiff_prereq_ok: bool,
+    pub opt0_pre: u32,
+    pub opt1_pre: u32,
+    pub stat0_pre: u32,
+    pub stat1_pre: u32,
+    pub canary_1480_pre: u32,
+    // Stock IFF capture
+    pub stock_read_ok: bool,
+    pub stock_first: u32,
+    pub stock_last: u32,
+    pub stock_fnv1a: u32,
+    pub pre_row540: u32,
+    pub pre_row541: u32,
+    // Stage A zero-FLR probe
+    pub en_sw_stagea_rb: u32,
+    pub iff_rec_stagea_rb: u32,
+    pub ord1_iff_imm: u32,
+    pub ord1_iff_end: u32,
+    pub ord1_iff_autocleared: bool,
+    pub ord1_ctrl_nonidle: bool,
+    pub ord1_polls: u32,
+    pub r1_on: Option<u32>,
+    pub r1_off: Option<u32>,
+    pub ord2_ran: bool,
+    pub ord2_iff_end: u32,
+    pub ord2_ctrl_nonidle: bool,
+    pub r2_on: Option<u32>,
+    pub r2_off: Option<u32>,
+    pub ord3_ran: bool,
+    pub r3_ensw0: Option<u32>,
+    pub winning_order: SwiffOrder,
+    // Round-24 full-window staging (all rows written before any readback)
+    pub r24_pre_rows: [u32; 4],
+    pub r24_hold_attempted: bool,
+    pub r24_hold_verified: u32,
+    pub r24_hold_mm_row: u32,
+    pub r24_hold_mm_want: u32,
+    pub r24_hold_mm_got: u32,
+    pub r24_strobe_attempted: bool,
+    pub r24_strobe_verified: u32,
+    pub r24_strobe_mm_row: u32,
+    pub r24_strobe_mm_want: u32,
+    pub r24_strobe_mm_got: u32,
+    pub r24_stageb_canary_post: u32,
+    // Restore verification (when SRAM blocked or aborted pre-FLR)
+    pub restored_iff_sw: u32,
+    pub restored_iff_rec: u32,
+    pub restored_fuse_addr: u32,
+    pub restored_en_sw: u32,
+    pub restored_stock0_rb: Option<u32>,
+    pub restored_stock0_ok: bool,
+    // Stage A 36-slot staging & FLR (breakthrough only)
+    pub stagea_verified: u32,
+    pub stagea_first_mismatch_row: u32,
+    pub stagea_first_mismatch_want: u32,
+    pub stagea_first_mismatch_got: u32,
+    pub stagea_flr_ran: bool,
+    pub stagea_flr_pre_1480: u32,
+    pub stagea_flr_post_1480: u32,
+    pub stagea_post_e0: u32,
+    pub stagea_post_f4: u32,
+    pub stagea_post_f8: u32,
+    pub stagea_post_fc: u32,
+    pub stagea_post_iff_rec: u32,
+    // Stage B 42-slot staging & FLR (mega-breakthrough only)
+    pub stageb_ran: bool,
+    pub stageb_iff_rec_rb: u32,
+    pub stageb_verified: u32,
+    pub stageb_first_mismatch_row: u32,
+    pub stageb_first_mismatch_want: u32,
+    pub stageb_first_mismatch_got: u32,
+    pub stageb_flr_ran: bool,
+    pub stageb_post_resense: u32,
+    pub stageb_post_dsov: u32,
+    pub stageb_post_opt0: u32,
+    pub stageb_post_opt1: u32,
+    pub stageb_post_stat0: u32,
+    pub stageb_post_stat1: u32,
+    pub stageb_post_iff_rec: u32,
+    pub stageb_post_en_sw: u32,
+    // Final handoff invariants (SS0/SS1/Quadro)
+    pub post_feat_plm: u32,
+    pub post_ss0: u32,
+    pub post_ss1: u32,
+    pub post_quadro: u32,
+    pub post_readout0: u32,
+    pub post_handoff_ok: bool,
+}
+
+impl Default for Round10SwiffReport {
+    fn default() -> Self {
+        Self {
+            outcome: Round10Outcome::PreflightAborted,
+            flr_done: false,
+            flr_error: false,
+            boot0: 0,
+            plm_e0: 0,
+            plm_f4: 0,
+            plm_f8: 0,
+            plm_fc: 0,
+            en_sw_pre: 0,
+            iff_rec_pre: 0,
+            dsov_pre: 0,
+            iff_sw_pre: 0,
+            fuse_ctrl_pre: 0,
+            fuse_addr_pre: 0,
+            resense_pre: 0,
+            sbfe_pre: 0,
+            priv_sec_pre: 0,
+            wdata_sec_pre: 0,
+            ctrl_sec_pre: 0,
+            dbg_sec_pre: 0,
+            swiff_prereq_ok: false,
+            opt0_pre: 0,
+            opt1_pre: 0,
+            stat0_pre: 0,
+            stat1_pre: 0,
+            canary_1480_pre: 0,
+            stock_read_ok: false,
+            stock_first: 0,
+            stock_last: 0,
+            stock_fnv1a: 0,
+            pre_row540: 0,
+            pre_row541: 0,
+            en_sw_stagea_rb: 0,
+            iff_rec_stagea_rb: 0,
+            ord1_iff_imm: 0,
+            ord1_iff_end: 0,
+            ord1_iff_autocleared: false,
+            ord1_ctrl_nonidle: false,
+            ord1_polls: 0,
+            r1_on: None,
+            r1_off: None,
+            ord2_ran: false,
+            ord2_iff_end: 0,
+            ord2_ctrl_nonidle: false,
+            r2_on: None,
+            r2_off: None,
+            ord3_ran: false,
+            r3_ensw0: None,
+            winning_order: SwiffOrder::None,
+            r24_pre_rows: [0; 4],
+            r24_hold_attempted: false,
+            r24_hold_verified: 0,
+            r24_hold_mm_row: 0,
+            r24_hold_mm_want: 0,
+            r24_hold_mm_got: 0,
+            r24_strobe_attempted: false,
+            r24_strobe_verified: 0,
+            r24_strobe_mm_row: 0,
+            r24_strobe_mm_want: 0,
+            r24_strobe_mm_got: 0,
+            r24_stageb_canary_post: 0,
+            restored_iff_sw: 0,
+            restored_iff_rec: 0,
+            restored_fuse_addr: 0,
+            restored_en_sw: 0,
+            restored_stock0_rb: None,
+            restored_stock0_ok: false,
+            stagea_verified: 0,
+            stagea_first_mismatch_row: 0,
+            stagea_first_mismatch_want: 0,
+            stagea_first_mismatch_got: 0,
+            stagea_flr_ran: false,
+            stagea_flr_pre_1480: 0,
+            stagea_flr_post_1480: 0,
+            stagea_post_e0: 0,
+            stagea_post_f4: 0,
+            stagea_post_f8: 0,
+            stagea_post_fc: 0,
+            stagea_post_iff_rec: 0,
+            stageb_ran: false,
+            stageb_iff_rec_rb: 0,
+            stageb_verified: 0,
+            stageb_first_mismatch_row: 0,
+            stageb_first_mismatch_want: 0,
+            stageb_first_mismatch_got: 0,
+            stageb_flr_ran: false,
+            stageb_post_resense: 0,
+            stageb_post_dsov: 0,
+            stageb_post_opt0: 0,
+            stageb_post_opt1: 0,
+            stageb_post_stat0: 0,
+            stageb_post_stat1: 0,
+            stageb_post_iff_rec: 0,
+            stageb_post_en_sw: 0,
+            post_feat_plm: 0,
+            post_ss0: 0,
+            post_ss1: 0,
+            post_quadro: 0,
+            post_readout0: 0,
+            post_handoff_ok: false,
+        }
+    }
+}
+
+/// Strictly `CMD_READ` (`0x1`) ONLY fuse-row read helper. Takes no command
+/// argument so `CMD_WRITE` (`0x2`) is structurally unrepresentable here.
+fn swiff_cmd_read_row(io: &mut impl CmpIo, row: u32) -> Option<u32> {
+    // Wait for FUSECTRL IDLE before programming FUSEADDR.
+    let mut ready = false;
+    for _ in 0..5000u32 {
+        let ctrl = io.read32(ADA_FUSE_CTRL);
+        if bad(ctrl) {
+            return None;
+        }
+        if (ctrl & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+            && (ctrl & FUSE_CTRL_CMD_MASK) == 0
+        {
+            ready = true;
+            break;
+        }
+        io.delay_us(10);
+    }
+    if !ready {
+        return None;
+    }
+    io.write32(ADA_FUSE_ADDR, row & 0x3ff);
+    io.write32(ADA_FUSE_CTRL, ADA_FUSE_CMD_READ);
+    for i in 0..5000u32 {
+        let ctrl = io.read32(ADA_FUSE_CTRL);
+        if bad(ctrl) {
+            io.write32(ADA_FUSE_CTRL, 0);
+            return None;
+        }
+        let idle = (ctrl & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+            && (ctrl & FUSE_CTRL_CMD_MASK) == 0;
+        if i >= 5 && idle {
+            io.write32(ADA_FUSE_CTRL, 0);
+            return Some(io.read32(ADA_FUSE_DATA));
+        }
+        io.delay_us(10);
+    }
+    io.write32(ADA_FUSE_CTRL, 0);
+    None
+}
+
+/// Poll `IFF_SW_FUSING (0x820088)` bit 0 until idle (0) or `max_polls * 10 us`.
+/// Returns `(first_rb, last_rb, autocleared, saw_ctrl_nonidle, polls)`.
+fn swiff_poll_sidle(io: &mut impl CmpIo, max_polls: u32) -> (u32, u32, bool, bool, u32) {
+    let mut first = 0u32;
+    let mut last = 0u32;
+    let mut ctrl_nonidle = false;
+    for i in 0..max_polls {
+        let v = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+        let c = io.read32(ADA_FUSE_CTRL);
+        if i == 0 {
+            first = v;
+        }
+        last = v;
+        if !bad(c) && (c & FUSE_CTRL_STATE_MASK) != FUSE_CTRL_STATE_IDLE {
+            ctrl_nonidle = true;
+        }
+        if !bad(v) && (v & 1) == 0 {
+            return (first, last, true, ctrl_nonidle, i + 1);
+        }
+        io.delay_us(10);
+    }
+    (first, last, false, ctrl_nonidle, max_polls)
+}
+
+/// Stage a single 32-bit SW-IFF SRAM word using the proven order (volatile
+/// SRAM write via `0x820088`; NEVER issues `CMD_WRITE`).
+fn swiff_stage_word(io: &mut impl CmpIo, row: u32, word: u32, order: SwiffOrder) {
+    match order {
+        SwiffOrder::Order2StrobeFirst => {
+            io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+            io.write32(ADA_FUSE_ADDR, row & 0x3ff);
+            io.write32(ADA_FUSE_WDATA, word);
+            let _ = swiff_poll_sidle(io, 200); // up to 2 ms
+            io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        }
+        SwiffOrder::Order1IffApply
+        | SwiffOrder::Order3EnSwOffReadback
+        | SwiffOrder::Order4FullHold
+        | SwiffOrder::None => {
+            let (_, last, _, _, _) = swiff_poll_sidle(io, 500);
+            if !bad(last) && (last & 1) != 0 {
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+            }
+            io.write32(ADA_FUSE_ADDR, row & 0x3ff);
+            io.write32(ADA_FUSE_WDATA, word);
+            io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+            let (_, end, _, _, _) = swiff_poll_sidle(io, 500); // up to 5 ms
+            if !bad(end) && (end & 1) != 0 {
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+            }
+        }
+    }
+}
+
+fn swiff_restore_stock(
+    io: &mut impl CmpIo,
+    stock0: Option<u32>,
+    report: &mut Round10SwiffReport,
+) {
+    if gate_open(io.read32(SWIFF_PLM_E0)) {
+        io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        io.write32(ADA_FUSE_IFF_RECORD, SWIFF_STOCK_IFF_RECORD);
+    }
+    if gate_open(io.read32(SWIFF_PLM_F4)) {
+        io.write32(ADA_FUSE_WDATA, 0);
+    }
+    if gate_open(io.read32(SWIFF_PLM_F8)) {
+        io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+    }
+    if gate_open(io.read32(SWIFF_PLM_FC)) {
+        io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+    }
+    report.restored_iff_sw = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+    report.restored_iff_rec = io.read32(ADA_FUSE_IFF_RECORD);
+    report.restored_en_sw = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    if let Some(expected0) = stock0 {
+        let rb = swiff_cmd_read_row(io, SWIFF_STOCK_START);
+        report.restored_stock0_rb = rb;
+        report.restored_stock0_ok = rb == Some(expected0);
+        // Put FUSEADDR back to resting top row 0x23f after the CMD_READ check.
+        if gate_open(io.read32(SWIFF_PLM_F8)) {
+            io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+        }
+    }
+    report.restored_fuse_addr = io.read32(ADA_FUSE_ADDR);
+}
+
+fn swiff_verify_handoff(io: &mut impl CmpIo, report: &mut Round10SwiffReport) {
+    let feat_plm = io.read32(SWIFF_FEAT_PLM);
+    if gate_open(feat_plm) {
+        if io.read32(SWIFF_FEAT_SS0) != SS0_FULL {
+            io.write32(SWIFF_FEAT_SS0, SS0_FULL);
+        }
+        if io.read32(SWIFF_FEAT_SS1) != SS1_FULL {
+            io.write32(SWIFF_FEAT_SS1, SS1_FULL);
+        }
+        if io.read32(GA10X_FEAT_OVR_QUADRO) != GA10X_QUADRO_UNLOCK_TEST {
+            io.write32(GA10X_FEAT_OVR_QUADRO, GA10X_QUADRO_UNLOCK_TEST);
+        }
+    }
+    report.post_feat_plm = io.read32(SWIFF_FEAT_PLM);
+    report.post_ss0 = io.read32(SWIFF_FEAT_SS0);
+    report.post_ss1 = io.read32(SWIFF_FEAT_SS1);
+    report.post_quadro = io.read32(GA10X_FEAT_OVR_QUADRO);
+    report.post_readout0 = io.read32(GA10X_FEAT_READOUT_0);
+    report.post_handoff_ok = report.post_ss0 == SS0_FULL
+        && report.post_ss1 == SS1_FULL
+        && report.post_quadro == GA10X_QUADRO_UNLOCK_TEST
+        && (report.post_readout0 & 0x33f) == 0x300;
+}
+
+/// Run the Round 10 GA102 `TEST-SWIFF-CANARY` volatile SW-IFF SRAM overlay
+/// probe. `trigger_flr` is invoked ONLY on a Stage A SRAM hit (after 36/36
+/// `CMD_READ` verification) and optionally once more on Stage B (after 42/42
+/// `CMD_READ` verification); it is NEVER invoked when Stage A is blocked.
+pub fn run_round10_swiff<IO: CmpIo, F: FnMut(&mut IO) -> bool>(
+    io: &mut IO,
+    mut trigger_flr: F,
+) -> Round10SwiffReport {
+    let mut r = Round10SwiffReport::default();
+
+    // Pre-state snapshot (read-only).
+    r.boot0 = io.read32(0);
+    r.plm_e0 = io.read32(SWIFF_PLM_E0);
+    r.plm_f4 = io.read32(SWIFF_PLM_F4);
+    r.plm_f8 = io.read32(SWIFF_PLM_F8);
+    r.plm_fc = io.read32(SWIFF_PLM_FC);
+    r.en_sw_pre = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    r.iff_rec_pre = io.read32(ADA_FUSE_IFF_RECORD);
+    r.dsov_pre = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.iff_sw_pre = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+    r.fuse_ctrl_pre = io.read32(ADA_FUSE_CTRL);
+    r.fuse_addr_pre = io.read32(ADA_FUSE_ADDR);
+    r.resense_pre = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.sbfe_pre = io.read32(ADA_FUSE_OPT_SBFE_GA10X);
+    r.priv_sec_pre = io.read32(ADA_FUSE_OPT_PRIV_SEC_EN);
+    r.wdata_sec_pre = io.read32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE);
+    r.ctrl_sec_pre = io.read32(ADA_FUSE_OPT_SECURE_CTRL_WR_SECURE);
+    r.dbg_sec_pre = io.read32(ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE);
+    r.swiff_prereq_ok = r.sbfe_pre == 0 && r.wdata_sec_pre == 0;
+    r.opt0_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.opt1_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.stat0_pre = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.stat1_pre = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.canary_1480_pre = io.read32(SWIFF_CANARY_REG);
+
+    let is_ga10x = tpc_die_layout(r.boot0)
+        .map(|l| l.bank == TpcBankKind::Ga10x)
+        .unwrap_or(false);
+    let plms_open = gate_open(r.plm_e0)
+        && gate_open(r.plm_f4)
+        && gate_open(r.plm_f8)
+        && gate_open(r.plm_fc);
+    let ctrl_idle = !bad(r.fuse_ctrl_pre)
+        && (r.fuse_ctrl_pre & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+        && (r.fuse_ctrl_pre & FUSE_CTRL_CMD_MASK) == 0;
+
+    if !is_ga10x || !plms_open || !ctrl_idle || r.iff_rec_pre != SWIFF_STOCK_IFF_RECORD {
+        r.outcome = Round10Outcome::PreflightAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Step 1: Capture all 34 verbatim stock IFF rows (0x21e..=0x23f) with
+    // EN_SW_OVERRIDE=0, IFF_RECORD=0x023f021e, and verify rows 540 & 541 == 0.
+    io.write32(ADA_FUSE_EN_SW_OVERRIDE, 0);
+    io.delay_us(100);
+    io.write32(ADA_FUSE_IFF_RECORD, SWIFF_STOCK_IFF_RECORD);
+    io.delay_us(100);
+
+    let mut stock = [0u32; SWIFF_STOCK_COUNT];
+    let mut fnv: u32 = 0x811c_9dc5;
+    for (idx, slot) in stock.iter_mut().enumerate() {
+        let Some(val) = swiff_cmd_read_row(io, SWIFF_STOCK_START + idx as u32) else {
+            swiff_restore_stock(io, None, &mut r);
+            r.outcome = Round10Outcome::StockReadAborted;
+            swiff_verify_handoff(io, &mut r);
+            return r;
+        };
+        *slot = val;
+        for b in val.to_le_bytes() {
+            fnv ^= u32::from(b);
+            fnv = fnv.wrapping_mul(0x0100_0193);
+        }
+    }
+    let Some(pre540) = swiff_cmd_read_row(io, SWIFF_STAGEA_START) else {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::StockReadAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    };
+    let Some(pre541) = swiff_cmd_read_row(io, SWIFF_STAGEA_START + 1) else {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::StockReadAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    };
+    r.stock_read_ok = true;
+    r.stock_first = stock[0];
+    r.stock_last = stock[SWIFF_STOCK_COUNT - 1];
+    r.stock_fnv1a = fnv;
+    r.pre_row540 = pre540;
+    r.pre_row541 = pre541;
+
+    if stock[0] == 0 || pre540 != 0 || pre541 != 0 {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::StockReadAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Step 2: Stage A (Zero-FLR SRAM check across all 3 latch/readback orders).
+    io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+    io.write32(ADA_FUSE_IFF_RECORD, SWIFF_STAGEA_IFF_RECORD);
+    let (_, pre_sidle_end, _, _, _) = swiff_poll_sidle(io, 500);
+    if !bad(pre_sidle_end) && (pre_sidle_end & 1) != 0 {
+        io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    }
+    r.en_sw_stagea_rb = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    r.iff_rec_stagea_rb = io.read32(ADA_FUSE_IFF_RECORD);
+
+    // Order 1 (scrameta/iff_apply): sidle -> FUSEADDR=540 -> FUSEWDATA -> IFF_SW_FUSING=1 -> poll 5ms -> CMD_READ -> clear -> CMD_READ.
+    io.write32(ADA_FUSE_ADDR, SWIFF_STAGEA_START);
+    io.write32(ADA_FUSE_WDATA, SWIFF_STAGEA_CANARY_OP);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+    let (imm, end, autoclr, ctrl_ni, polls) = swiff_poll_sidle(io, 500);
+    r.ord1_iff_imm = imm;
+    r.ord1_iff_end = end;
+    r.ord1_iff_autocleared = autoclr;
+    r.ord1_ctrl_nonidle = ctrl_ni;
+    r.ord1_polls = polls;
+    r.r1_on = swiff_cmd_read_row(io, SWIFF_STAGEA_START);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    r.r1_off = swiff_cmd_read_row(io, SWIFF_STAGEA_START);
+
+    let hit_ord1 =
+        r.r1_on == Some(SWIFF_STAGEA_CANARY_OP) || r.r1_off == Some(SWIFF_STAGEA_CANARY_OP);
+
+    // Order 2 (strobe-open-first): only if Order 1 missed.
+    let mut hit_ord2 = false;
+    if !hit_ord1 {
+        r.ord2_ran = true;
+        io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+        io.write32(ADA_FUSE_ADDR, SWIFF_STAGEA_START);
+        io.write32(ADA_FUSE_WDATA, SWIFF_STAGEA_CANARY_OP);
+        let (_, end2, _, ctrl_ni2, _) = swiff_poll_sidle(io, 200);
+        r.ord2_iff_end = end2;
+        r.ord2_ctrl_nonidle = ctrl_ni2;
+        r.r2_on = swiff_cmd_read_row(io, SWIFF_STAGEA_START);
+        io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        r.r2_off = swiff_cmd_read_row(io, SWIFF_STAGEA_START);
+        hit_ord2 =
+            r.r2_on == Some(SWIFF_STAGEA_CANARY_OP) || r.r2_off == Some(SWIFF_STAGEA_CANARY_OP);
+    }
+
+    // Order 3 (EN_SW_OVERRIDE=0 readback check): run if neither Order 1 nor Order 2 hit.
+    let mut hit_ord3 = false;
+    if !hit_ord1 && !hit_ord2 {
+        r.ord3_ran = true;
+        io.write32(ADA_FUSE_EN_SW_OVERRIDE, 0);
+        io.delay_us(100);
+        r.r3_ensw0 = swiff_cmd_read_row(io, SWIFF_STAGEA_START);
+        io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+        io.delay_us(100);
+        hit_ord3 = r.r3_ensw0 == Some(SWIFF_STAGEA_CANARY_OP);
+    }
+
+    r.winning_order = if hit_ord1 {
+        SwiffOrder::Order1IffApply
+    } else if hit_ord2 {
+        SwiffOrder::Order2StrobeFirst
+    } else if hit_ord3 {
+        SwiffOrder::Order3EnSwOffReadback
+    } else {
+        SwiffOrder::None
+    };
+
+    if r.winning_order == SwiffOrder::None {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::SramBlockedAtDsov1;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // BREAKTHROUGH PATH: Stage A SRAM overlay latched!
+    // Require IFF_RECORD == 0x023f021c before staging full 36-word window.
+    if r.iff_rec_stagea_rb != SWIFF_STAGEA_IFF_RECORD {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::StageAHitIffRecStuck;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    let mut stage_a = [0u32; SWIFF_STAGEA_COUNT];
+    stage_a[0] = SWIFF_STAGEA_CANARY_OP;
+    stage_a[1] = SWIFF_STAGEA_CANARY_VAL;
+    stage_a[2..].copy_from_slice(&stock);
+
+    for (i, &w) in stage_a.iter().enumerate() {
+        swiff_stage_word(io, SWIFF_STAGEA_START + i as u32, w, r.winning_order);
+    }
+
+    // Verify 36/36 via CMD_READ BEFORE any FLR!
+    let mut matched_a = 0u32;
+    let mut first_mm_a = false;
+    for (i, &want) in stage_a.iter().enumerate() {
+        let row = SWIFF_STAGEA_START + i as u32;
+        let got = swiff_cmd_read_row(io, row).unwrap_or(u32::MAX);
+        if got == want {
+            matched_a += 1;
+        } else if !first_mm_a {
+            first_mm_a = true;
+            r.stagea_first_mismatch_row = row;
+            r.stagea_first_mismatch_want = want;
+            r.stagea_first_mismatch_got = got;
+        }
+    }
+    r.stagea_verified = matched_a;
+    if matched_a != SWIFF_STAGEA_COUNT as u32 {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::StageAHitVerifyMismatch;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Zero FUSEWDATA & clear strobe, plant pre-FLR sentinel in 0x1480, trigger ONE FLR.
+    io.write32(ADA_FUSE_WDATA, 0);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    io.write32(SWIFF_CANARY_REG, SWIFF_STAGEA_PRE_FLR_SENTINEL);
+    r.stagea_flr_pre_1480 = io.read32(SWIFF_CANARY_REG);
+    r.stagea_flr_ran = true;
+    if !trigger_flr(io) {
+        r.flr_error = true;
+        r.outcome = Round10Outcome::StageAFlrFailed;
+        return r;
+    }
+    r.flr_done = true;
+    r.stagea_flr_post_1480 = io.read32(SWIFF_CANARY_REG);
+    r.stagea_post_e0 = io.read32(SWIFF_PLM_E0);
+    r.stagea_post_f4 = io.read32(SWIFF_PLM_F4);
+    r.stagea_post_f8 = io.read32(SWIFF_PLM_F8);
+    r.stagea_post_fc = io.read32(SWIFF_PLM_FC);
+    r.stagea_post_iff_rec = io.read32(ADA_FUSE_IFF_RECORD);
+
+    if r.stagea_flr_post_1480 != SWIFF_STAGEA_CANARY_VAL {
+        swiff_restore_stock(io, None, &mut r);
+        r.outcome = Round10Outcome::StageAFlrNoReplay;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    let post_plms_open = gate_open(r.stagea_post_e0)
+        && gate_open(r.stagea_post_f4)
+        && gate_open(r.stagea_post_f8)
+        && gate_open(r.stagea_post_fc);
+    if !post_plms_open {
+        r.outcome = Round10Outcome::StageAFlrHitPlmClosed;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Stage B (42 slots 534..=575, IFF_RECORD=0x023f0216):
+    // [EN_SW_OVERRIDE=1, 0x821058=0, 0x820760=0, 0x820764=0] + 34 stock rows.
+    r.stageb_ran = true;
+    io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+    io.write32(ADA_FUSE_IFF_RECORD, SWIFF_STAGEB_IFF_RECORD);
+    r.stageb_iff_rec_rb = io.read32(ADA_FUSE_IFF_RECORD);
+    if r.stageb_iff_rec_rb != SWIFF_STAGEB_IFF_RECORD {
+        swiff_restore_stock(io, None, &mut r);
+        r.outcome = Round10Outcome::StageBVerifyMismatch;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    let mut stage_b = [0u32; SWIFF_STAGEB_COUNT];
+    stage_b[0] = SWIFF_STAGEB_EN_SW_OP;
+    stage_b[1] = 1;
+    stage_b[2] = SWIFF_STAGEB_RESENSE_OP;
+    stage_b[3] = 0;
+    stage_b[4] = SWIFF_STAGEB_TPC0_OP;
+    stage_b[5] = 0;
+    stage_b[6] = SWIFF_STAGEB_TPC1_OP;
+    stage_b[7] = 0;
+    stage_b[8..].copy_from_slice(&stock);
+
+    for (i, &w) in stage_b.iter().enumerate() {
+        swiff_stage_word(io, SWIFF_STAGEB_START + i as u32, w, r.winning_order);
+    }
+
+    let mut matched_b = 0u32;
+    let mut first_mm_b = false;
+    for (i, &want) in stage_b.iter().enumerate() {
+        let row = SWIFF_STAGEB_START + i as u32;
+        let got = swiff_cmd_read_row(io, row).unwrap_or(u32::MAX);
+        if got == want {
+            matched_b += 1;
+        } else if !first_mm_b {
+            first_mm_b = true;
+            r.stageb_first_mismatch_row = row;
+            r.stageb_first_mismatch_want = want;
+            r.stageb_first_mismatch_got = got;
+        }
+    }
+    r.stageb_verified = matched_b;
+    if matched_b != SWIFF_STAGEB_COUNT as u32 {
+        swiff_restore_stock(io, None, &mut r);
+        r.outcome = Round10Outcome::StageBVerifyMismatch;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    io.write32(ADA_FUSE_WDATA, 0);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    r.stageb_flr_ran = true;
+    if !trigger_flr(io) {
+        r.flr_error = true;
+        r.outcome = Round10Outcome::StageBFlrFailed;
+        return r;
+    }
+    r.stageb_post_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.stageb_post_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.stageb_post_opt0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.stageb_post_opt1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.stageb_post_stat0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.stageb_post_stat1 = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.outcome = Round10Outcome::StageBFlrDone;
+    swiff_verify_handoff(io, &mut r);
+    r
+}
+
+/// Round-24 staging mode A: mirror the public GA100 `swwr()` protocol. Each
+/// row is written with `FUSEADDR -> FUSEWDATA -> IFF_SW_FUSING=1`, and the
+/// strobe is deliberately left set while the next row is written. The full
+/// window is populated before any `CMD_READ` is issued.
+fn swiff_stage_word_hold(io: &mut impl CmpIo, row: u32, word: u32) {
+    let _ = swiff_poll_sidle(io, 100);
+    io.write32(ADA_FUSE_ADDR, row & 0x3ff);
+    io.write32(ADA_FUSE_WDATA, word);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+    let _ = swiff_poll_sidle(io, 100);
+}
+
+/// Install every word of a full SW-IFF window, then verify it only after the
+/// last row. `hold=true` is the public GA100 protocol; `hold=false` is the
+/// Round-10 per-word strobe (clear -> write -> pulse -> clear).
+///
+/// Returns `(matched, first_mismatch_row, want, got)`. It never issues
+/// `CMD_WRITE`, never touches OTP, and always leaves the strobe cleared.
+fn swiff_install_full_window(
+    io: &mut impl CmpIo,
+    start: u32,
+    words: &[u32],
+    hold: bool,
+) -> (u32, u32, u32, u32) {
+    for (i, &word) in words.iter().enumerate() {
+        let row = start + i as u32;
+        if hold {
+            swiff_stage_word_hold(io, row, word);
+        } else {
+            let (_, last, _, _, _) = swiff_poll_sidle(io, 100);
+            if !bad(last) && (last & 1) != 0 {
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+            }
+            io.write32(ADA_FUSE_ADDR, row & 0x3ff);
+            io.write32(ADA_FUSE_WDATA, word);
+            io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+            let (_, end, _, _, _) = swiff_poll_sidle(io, 100);
+            if !bad(end) && (end & 1) != 0 {
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+            }
+        }
+    }
+    let _ = swiff_poll_sidle(io, 500);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    io.write32(ADA_FUSE_WDATA, 0);
+
+    let mut matched = 0u32;
+    let mut mm_row = 0u32;
+    let mut mm_want = 0u32;
+    let mut mm_got = 0u32;
+    for (i, &want) in words.iter().enumerate() {
+        let row = start + i as u32;
+        let got = swiff_cmd_read_row(io, row).unwrap_or(u32::MAX);
+        if got == want {
+            matched += 1;
+        } else if mm_row == 0 {
+            mm_row = row;
+            mm_want = want;
+            mm_got = got;
+        }
+    }
+    (matched, mm_row, mm_want, mm_got)
+}
+
+/// Round-24 GA102 full-window SW-IFF attack.
+///
+/// The factory GFW walks `IFF_RECORD` rows and interprets each pair as
+/// WRITE_DW/RMW. On GA100 this window is also backed by a volatile SRAM overlay,
+/// written through `FUSEWDATA + IFF_SW_FUSING`; the public `iff_apply.py`
+/// installs attacker records *before* a verbatim copy of the factory stream.
+///
+/// Round 10/18 only tested a single staged word and bailed when the immediate
+/// `CMD_READ` returned zero; they never populated the whole window. This probe
+/// does exactly the public full-window install, with the factory 34-row stream
+/// appended so a successful overlay still contains the complete boot program.
+/// Stage A writes a canary at 0x1480; only after 38/38 readback does it FLR and
+/// check whether the GFW's privileged interpreter actually replayed it. Stage B
+/// (only after the canary proves execution) installs `RESENSE_DISABLE=0`,
+/// `OPT_TPC_GPC0_DISABLE=0`, `OPT_TPC_GPC1_DISABLE=0` plus a second canary.
+///
+/// Hard safety invariants: no `CMD_WRITE`, no OTP rows, no `FUSEPS18_CTRL`,
+/// stock rows appended, and no FLR unless the complete window verified.
+pub fn run_round24_swiff<IO: CmpIo, F: FnMut(&mut IO) -> bool>(
+    io: &mut IO,
+    mut trigger_flr: F,
+) -> Round10SwiffReport {
+    let mut r = Round10SwiffReport::default();
+
+    r.boot0 = io.read32(0);
+    r.plm_e0 = io.read32(SWIFF_PLM_E0);
+    r.plm_f4 = io.read32(SWIFF_PLM_F4);
+    r.plm_f8 = io.read32(SWIFF_PLM_F8);
+    r.plm_fc = io.read32(SWIFF_PLM_FC);
+    r.en_sw_pre = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    r.iff_rec_pre = io.read32(ADA_FUSE_IFF_RECORD);
+    r.dsov_pre = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.iff_sw_pre = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+    r.fuse_ctrl_pre = io.read32(ADA_FUSE_CTRL);
+    r.fuse_addr_pre = io.read32(ADA_FUSE_ADDR);
+    r.resense_pre = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.sbfe_pre = io.read32(ADA_FUSE_OPT_SBFE_GA10X);
+    r.priv_sec_pre = io.read32(ADA_FUSE_OPT_PRIV_SEC_EN);
+    r.wdata_sec_pre = io.read32(ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE);
+    r.ctrl_sec_pre = io.read32(ADA_FUSE_OPT_SECURE_CTRL_WR_SECURE);
+    r.dbg_sec_pre = io.read32(ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE);
+    r.swiff_prereq_ok = r.sbfe_pre == 0 && r.wdata_sec_pre == 0;
+    r.opt0_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.opt1_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.stat0_pre = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.stat1_pre = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.canary_1480_pre = io.read32(SWIFF_CANARY_REG);
+
+    let is_ga10x = tpc_die_layout(r.boot0)
+        .map(|l| l.bank == TpcBankKind::Ga10x)
+        .unwrap_or(false);
+    let plms_open = gate_open(r.plm_e0)
+        && gate_open(r.plm_f4)
+        && gate_open(r.plm_f8)
+        && gate_open(r.plm_fc);
+    let ctrl_idle = !bad(r.fuse_ctrl_pre)
+        && (r.fuse_ctrl_pre & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+        && (r.fuse_ctrl_pre & FUSE_CTRL_CMD_MASK) == 0;
+    if !is_ga10x || !plms_open || !ctrl_idle || r.iff_rec_pre != SWIFF_STOCK_IFF_RECORD {
+        r.outcome = Round10Outcome::PreflightAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Capture the complete factory IFF stream and prove the four new rows
+    // below it are unused (all zero) before installing anything.
+    io.write32(ADA_FUSE_EN_SW_OVERRIDE, 0);
+    io.delay_us(100);
+    io.write32(ADA_FUSE_IFF_RECORD, SWIFF_STOCK_IFF_RECORD);
+    io.delay_us(100);
+    let mut stock = [0u32; SWIFF_STOCK_COUNT];
+    let mut fnv: u32 = 0x811c_9dc5;
+    for (idx, slot) in stock.iter_mut().enumerate() {
+        let Some(val) = swiff_cmd_read_row(io, SWIFF_STOCK_START + idx as u32) else {
+            swiff_restore_stock(io, None, &mut r);
+            r.outcome = Round10Outcome::StockReadAborted;
+            swiff_verify_handoff(io, &mut r);
+            return r;
+        };
+        *slot = val;
+        for b in val.to_le_bytes() {
+            fnv ^= u32::from(b);
+            fnv = fnv.wrapping_mul(0x0100_0193);
+        }
+    }
+    for j in 0..4 {
+        let Some(val) = swiff_cmd_read_row(io, SWIFF_R24_STAGEA_START + j as u32) else {
+            swiff_restore_stock(io, Some(stock[0]), &mut r);
+            r.outcome = Round10Outcome::StockReadAborted;
+            swiff_verify_handoff(io, &mut r);
+            return r;
+        };
+        r.r24_pre_rows[j] = val;
+    }
+    r.pre_row540 = r.r24_pre_rows[2];
+    r.pre_row541 = r.r24_pre_rows[3];
+    r.stock_read_ok = true;
+    r.stock_first = stock[0];
+    r.stock_last = stock[SWIFF_STOCK_COUNT - 1];
+    r.stock_fnv1a = fnv;
+    if stock[0] == 0 || r.r24_pre_rows.iter().any(|&v| v != 0) {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::StockReadAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Stage A: [EN_SW_OVERRIDE=1, canary 0x1480=0xCAFEBABE] + complete stock.
+    io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+    io.write32(ADA_FUSE_IFF_RECORD, SWIFF_R24_STAGEA_IFF_RECORD);
+    io.delay_us(100);
+    r.en_sw_stagea_rb = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    r.iff_rec_stagea_rb = io.read32(ADA_FUSE_IFF_RECORD);
+    if r.iff_rec_stagea_rb != SWIFF_R24_STAGEA_IFF_RECORD {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::PreflightAborted;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+    let mut stage_a = [0u32; SWIFF_R24_STAGEA_COUNT];
+    stage_a[0] = SWIFF_STAGEB_EN_SW_OP;
+    stage_a[1] = 1;
+    stage_a[2] = SWIFF_STAGEA_CANARY_OP;
+    stage_a[3] = SWIFF_STAGEA_CANARY_VAL;
+    stage_a[4..].copy_from_slice(&stock);
+
+    // Attempt 1: the public full-window "hold" protocol (strobe left at 1
+    // while the next row is written; whole window read back only at the end).
+    r.r24_hold_attempted = true;
+    let (hm, hr, hw, hg) =
+        swiff_install_full_window(io, SWIFF_R24_STAGEA_START, &stage_a, true);
+    r.r24_hold_verified = hm;
+    r.r24_hold_mm_row = hr;
+    r.r24_hold_mm_want = hw;
+    r.r24_hold_mm_got = hg;
+
+    let mut winning = SwiffOrder::None;
+    let mut verified = hm;
+    let mut mm_row = hr;
+    let mut mm_want = hw;
+    let mut mm_got = hg;
+    if hm == SWIFF_R24_STAGEA_COUNT as u32 {
+        winning = SwiffOrder::Order4FullHold;
+    } else {
+        // Attempt 2: Round-10 per-word strobe (clear before and after each row).
+        r.r24_strobe_attempted = true;
+        let (sm, sr, sw, sg) =
+            swiff_install_full_window(io, SWIFF_R24_STAGEA_START, &stage_a, false);
+        r.r24_strobe_verified = sm;
+        r.r24_strobe_mm_row = sr;
+        r.r24_strobe_mm_want = sw;
+        r.r24_strobe_mm_got = sg;
+        verified = sm;
+        mm_row = sr;
+        mm_want = sw;
+        mm_got = sg;
+        if sm == SWIFF_R24_STAGEA_COUNT as u32 {
+            winning = SwiffOrder::Order1IffApply;
+        }
+    }
+
+    r.winning_order = winning;
+    r.stagea_verified = verified;
+    r.stagea_first_mismatch_row = mm_row;
+    r.stagea_first_mismatch_want = mm_want;
+    r.stagea_first_mismatch_got = mm_got;
+    if winning == SwiffOrder::None {
+        swiff_restore_stock(io, Some(stock[0]), &mut r);
+        r.outcome = Round10Outcome::SramBlockedAtDsov1;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // The full window verified: 38/38. Now (and only now) reset and ask the
+    // GFW interpreter to replay it.
+    io.write32(ADA_FUSE_WDATA, 0);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    io.write32(SWIFF_CANARY_REG, SWIFF_STAGEA_PRE_FLR_SENTINEL);
+    r.stagea_flr_pre_1480 = io.read32(SWIFF_CANARY_REG);
+    r.stagea_flr_ran = true;
+    if !trigger_flr(io) {
+        r.flr_error = true;
+        r.outcome = Round10Outcome::StageAFlrFailed;
+        return r;
+    }
+    r.flr_done = true;
+    r.stagea_flr_post_1480 = io.read32(SWIFF_CANARY_REG);
+    r.stagea_post_e0 = io.read32(SWIFF_PLM_E0);
+    r.stagea_post_f4 = io.read32(SWIFF_PLM_F4);
+    r.stagea_post_f8 = io.read32(SWIFF_PLM_F8);
+    r.stagea_post_fc = io.read32(SWIFF_PLM_FC);
+    r.stagea_post_iff_rec = io.read32(ADA_FUSE_IFF_RECORD);
+    if r.stagea_flr_post_1480 != SWIFF_STAGEA_CANARY_VAL {
+        swiff_restore_stock(io, None, &mut r);
+        r.outcome = Round10Outcome::StageAFlrNoReplay;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    let post_plms_open = gate_open(r.stagea_post_e0)
+        && gate_open(r.stagea_post_f4)
+        && gate_open(r.stagea_post_f8)
+        && gate_open(r.stagea_post_fc);
+    if !post_plms_open {
+        r.outcome = Round10Outcome::StageAFlrHitPlmClosed;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Stage B: [EN_SW_OVERRIDE=1, canary=0xDEADBEEF, RESENSE=0, TPC0=0,
+    // TPC1=0] + complete stock. Every write targets an always-on fuse-block
+    // register; no OTP/CMD_WRITE is involved.
+    r.stageb_ran = true;
+    io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+    io.write32(ADA_FUSE_IFF_RECORD, SWIFF_R24_STAGEB_IFF_RECORD);
+    io.delay_us(100);
+    r.stageb_iff_rec_rb = io.read32(ADA_FUSE_IFF_RECORD);
+    if r.stageb_iff_rec_rb != SWIFF_R24_STAGEB_IFF_RECORD {
+        swiff_restore_stock(io, None, &mut r);
+        r.outcome = Round10Outcome::StageBVerifyMismatch;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+    let mut stage_b = [0u32; SWIFF_R24_STAGEB_COUNT];
+    stage_b[0] = SWIFF_STAGEB_EN_SW_OP;
+    stage_b[1] = 1;
+    stage_b[2] = SWIFF_STAGEA_CANARY_OP;
+    stage_b[3] = SWIFF_R24_STAGEB_CANARY_VAL;
+    stage_b[4] = SWIFF_STAGEB_RESENSE_OP;
+    stage_b[5] = 0;
+    stage_b[6] = SWIFF_STAGEB_TPC0_OP;
+    stage_b[7] = 0;
+    stage_b[8] = SWIFF_STAGEB_TPC1_OP;
+    stage_b[9] = 0;
+    stage_b[10..].copy_from_slice(&stock);
+
+    let (bm, br, bw, bg) = swiff_install_full_window(
+        io,
+        SWIFF_R24_STAGEB_START,
+        &stage_b,
+        winning == SwiffOrder::Order4FullHold,
+    );
+    r.stageb_verified = bm;
+    r.stageb_first_mismatch_row = br;
+    r.stageb_first_mismatch_want = bw;
+    r.stageb_first_mismatch_got = bg;
+    if bm != SWIFF_R24_STAGEB_COUNT as u32 {
+        swiff_restore_stock(io, None, &mut r);
+        r.outcome = Round10Outcome::StageBVerifyMismatch;
+        swiff_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    io.write32(ADA_FUSE_WDATA, 0);
+    io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+    r.stageb_flr_ran = true;
+    if !trigger_flr(io) {
+        r.flr_error = true;
+        r.outcome = Round10Outcome::StageBFlrFailed;
+        return r;
+    }
+    r.stageb_post_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.stageb_post_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.stageb_post_opt0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.stageb_post_opt1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.stageb_post_stat0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.stageb_post_stat1 = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.stageb_post_iff_rec = io.read32(ADA_FUSE_IFF_RECORD);
+    r.stageb_post_en_sw = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    r.r24_stageb_canary_post = io.read32(SWIFF_CANARY_REG);
+    r.outcome = Round10Outcome::StageBFlrDone;
+    swiff_verify_handoff(io, &mut r);
+    r
+}
+
+// ===========================================================================
+// Round 11b GA102 TEST-FPF-TOCTOU-v2 (stretched RESENSE_FPF_DATA mid-flight
+// trace & RTL TOCTOU probe + pure-SW FUSETIME_RD1 margin-glitch sweep)
+// ===========================================================================
+//
+// HARD ZERO-OTP SAFETY INVARIANTS:
+// - NEVER writes `CMD_WRITE` (0x2) to `FUSECTRL (0x820000)`. Dedicated
+//   helpers `r11_issue_cmd_read` and `r11_trigger_fpf_sense` hardcode literal
+//   `1` (`CMD_READ`), `3` (`CMD_SENSE_CTRL`), and `0` (`CMD_IDLE`) only, and
+//   refuse if `FUSEWDATA (0x82000c) != 0`.
+// - NEVER touches `NV_PGC6_BSI_FUSEPS18_CTRL (0x11802c)` or its PLM
+//   (`0x1183e8`).
+// - NEVER writes non-zero to `FUSEWDATA (0x82000c)` (in fact never writes
+//   `FUSEWDATA` at all; read-verified `0` before every command).
+// - NEVER writes `0` to `FUSETIME_RD2 (0x820014)` (only `0x2000` stretched
+//   read-strobe and stock `0x0000_0001`).
+// - Every poll loop has a strict bounded iteration cap (`<= 150_000`).
+// - Always executes Stage 11-F clean restore (`RD1=0x00010101`, `RD2=0x1`,
+//   `DEBUGCTRL=0`, `IFF_SW_FUSING=0`, `PRIV2INTFC=0`, `FUSEADDR=0x23f`,
+//   `FUSECTRL=0`) and verifies 2x Tensor + Quadro handoff before returning.
+
+pub const R11_PLM_D0: u32 = 0x0082_00d0;
+pub const R11_PLM_DC: u32 = 0x0082_00dc;
+pub const R11_PLM_E0: u32 = 0x0082_00e0;
+pub const R11_PLM_E4: u32 = 0x0082_00e4;
+pub const R11_PLM_F4: u32 = 0x0082_00f4;
+pub const R11_PLM_F8: u32 = 0x0082_00f8;
+pub const R11_PLM_FC: u32 = 0x0082_00fc;
+pub const R11_OPT_NVDEC_DISABLE: u32 = 0x0082_0378;
+pub const R11_STATUS_OPT_NVDEC: u32 = 0x0082_0c24;
+pub const R11_SCPM_CTRL: u32 = 0x0082_5894;
+pub const R11_KFUSE_KEYSET_STATUS: u32 = 0x0082_5c14;
+pub const R11_PMGR_I2C_PLM_BASE: u32 = 0x0000_d7a0;
+pub const R11_PMGR_I2C_PLM_COUNT: usize = 12; // 0xD7A0..=0xD7CC (includes I2C0..9 + D7C8/D7CC)
+
+pub const R11_STRETCH_RD2: u32 = 0x0000_2000; // ~303 us/row at 27 MHz -> ~41 ms over 136 FPF rows
+pub const R11_MAX_READ_POLLS: u32 = 50_000;
+pub const R11_MAX_SENSE_POLLS: u32 = 150_000;
+pub const R11_MAX_RD1_CORNER_POLLS: u32 = 2_000;
+pub const R11_MAX_DRAIN_POLLS: u32 = 15_000; // 15_000 * 10 us = 150 ms (>41 ms stretched FPF cycle)
+pub const R11_MAX_STAGE_E_RECOVERY_POLLS: u32 = 2_000; // 20 ms at RD2=1
+pub const R11_TRACE_CAP: usize = 24;
+pub const R11_STATE_SEQ_CAP: usize = 8;
+pub const R11_STAGE_C_COUNT: usize = 4;
+pub const R11_CANARY_WANT: u32 = 0xc0de_1111;
+pub const R11_ROW0_WANT: u32 = 0x09aa_bd17;
+pub const R11_ROW126_WANT: u32 = 0x0100_02c1;
+
+/// Stage 11-C mid-flight `DEBUGCTRL` TOCTOU masks (4 surgical cases):
+/// - C1 = `0x3880`: `SKIP_RECORDS | NORMAL | FPF | RECORD`
+/// - C2 = `0x3000`: `FPF | RECORD` (keep bit 12 ON while adding bit 13 RECORD)
+/// - C3 = `0x1800`: `FPF | NORMAL` (keep bit 12 ON while adding bit 11 NORMAL)
+/// - C4 = `0x0080`: `SKIP_RECORDS` only
+pub const R11_STAGE_C_MASKS: [u32; R11_STAGE_C_COUNT] = [
+    FUSE_DEBUGCTRL_SKIP_RECORDS
+        | GA10X_DEBUGCTRL_RESENSE_NORMAL
+        | GA10X_DEBUGCTRL_RESENSE_FPF
+        | GA10X_DEBUGCTRL_RESENSE_RECORD, // C1 = 0x3880
+    GA10X_DEBUGCTRL_RESENSE_FPF | GA10X_DEBUGCTRL_RESENSE_RECORD, // C2 = 0x3000
+    GA10X_DEBUGCTRL_RESENSE_FPF | GA10X_DEBUGCTRL_RESENSE_NORMAL, // C3 = 0x1800
+    FUSE_DEBUGCTRL_SKIP_RECORDS,                                  // C4 = 0x0080
+];
+
+/// Stage 11-E `FUSETIME_RD1` corners ordered safest-first (`THR_MAX=1` first,
+/// `THR_MAX=0` corners after, `0x0000_0000` last) so `TSUR_MAX=0/TSUR_FUSEOUT=0`
+/// is always captured before any `THR_MAX=0` corner could wedge `STATE_READ_HOLD`.
+pub const R11_RD1_CORNERS: [u32; 4] = [
+    0x0001_0000, // THR_MAX=1, TSUR_FUSEOUT=0, TSUR_MAX=0
+    0x0000_0100, // THR_MAX=0, TSUR_FUSEOUT=1, TSUR_MAX=0
+    0x0000_0001, // THR_MAX=0, TSUR_FUSEOUT=0, TSUR_MAX=1
+    0x0000_0000, // THR_MAX=0, TSUR_FUSEOUT=0, TSUR_MAX=0
+];
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R11TraceSample {
+    pub poll: u32,
+    pub ctrl: u32,
+    pub addr: u32,
+    pub dsov: u32,
+    pub dbg: u32,
+    pub resense: u32,
+    pub opt_tpc0: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R11StageCCase {
+    pub ran: bool,
+    pub drain_polls: u32,
+    pub ctrl_after_dbg: u32,
+    pub cmd_issued: bool,
+    pub inject_mask: u32,
+    pub inject_poll: u32,
+    pub inject_pre_ctrl: u32,
+    pub inject_pre_addr: u32,
+    pub inject_dbg_rb: u32,
+    pub ctrl_after_inject: u32,
+    pub addr_after_inject: u32,
+    pub saw_nonidle: bool,
+    pub timed_out: bool,
+    pub polls: u32,
+    pub state_mask: u32,
+    pub min_addr_nonidle: u32,
+    pub max_addr_nonidle: u32,
+    pub min_addr_all: u32,
+    pub max_addr_all: u32,
+    pub crossed_0xec: bool,
+    pub wrapped_to_0: bool,
+    pub bit12_cleared: bool,
+    pub dsov_dropped: bool,
+    pub resense_dropped: bool,
+    pub opt_tpc0_dropped: bool,
+    pub final_ctrl: u32,
+    pub final_dbg: u32,
+    pub final_dsov: u32,
+    pub final_resense: u32,
+    pub final_opt_tpc0: u32,
+    pub final_stat_tpc0: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R11Rd1CornerRow {
+    pub ran: bool,
+    pub row: u32,
+    pub rd1_rb: u32,
+    pub rdata: u32,
+    pub final_ctrl: u32,
+    pub polls: u32,
+    pub stalled: bool,
+    pub recovered_idle: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R11Rd1Corner {
+    pub rd1_val: u32,
+    pub row0: R11Rd1CornerRow,
+    pub row126: R11Rd1CornerRow,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Round11Outcome {
+    PreflightAborted,
+    StageACalibrationFailed,
+    CompletedNoUnlock,
+    CompletedStalledInStageE,
+    BreakthroughDetected,
+}
+
+impl Round11Outcome {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Round11Outcome::PreflightAborted => "PREFLIGHT_ABORTED",
+            Round11Outcome::StageACalibrationFailed => "STAGE_A_CALIBRATION_FAILED",
+            Round11Outcome::CompletedNoUnlock => "COMPLETED_NO_UNLOCK",
+            Round11Outcome::CompletedStalledInStageE => "COMPLETED_STALLED_IN_STAGE_E",
+            Round11Outcome::BreakthroughDetected => "BREAKTHROUGH_DETECTED",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Round11ToctouReport {
+    pub outcome: Round11Outcome,
+    // Stage 11-0 Baseline
+    pub boot0: u32,
+    pub plm_d0: u32,
+    pub plm_dc: u32,
+    pub plm_e0: u32,
+    pub plm_e4: u32,
+    pub plm_f4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub ctrl_pre: u32,
+    pub addr_pre: u32,
+    pub rdata_pre: u32,
+    pub wdata_pre: u32,
+    pub rd1_pre: u32,
+    pub rd2_pre: u32,
+    pub priv2_pre: u32,
+    pub en_sw_pre: u32,
+    pub iff_rec_pre: u32,
+    pub dbg_pre: u32,
+    pub crc_pre: u32,
+    pub dsov_pre: u32,
+    pub iff_sw_pre: u32,
+    pub resense_pre: u32,
+    pub opt_tpc0_pre: u32,
+    pub opt_tpc1_pre: u32,
+    pub stat_tpc0_pre: u32,
+    pub stat_tpc1_pre: u32,
+    pub opt_nvdec_pre: u32,
+    pub stat_nvdec_pre: u32,
+    pub kfuse_keyset_pre: u32,
+    pub scpm_ctrl_pre: u32,
+    pub canary_1480_pre: u32,
+    pub pmgr_i2c_plms: [u32; R11_PMGR_I2C_PLM_COUNT],
+    // Stage 11-A Calibration
+    pub stage_a_ran: bool,
+    pub stage_a_rd2_rb: u32,
+    pub stage_a_polls: u32,
+    pub stage_a_saw_nonidle: bool,
+    pub stage_a_timed_out: bool,
+    pub stage_a_state_mask: u32,
+    pub stage_a_state_seq: [u8; R11_STATE_SEQ_CAP],
+    pub stage_a_state_seq_len: usize,
+    pub stage_a_final_ctrl: u32,
+    pub stage_a_rdata: u32,
+    // Stage 11-B Stretched RESENSE_FPF_DATA Trace
+    pub stage_b_ran: bool,
+    pub stage_b_ctrl_after_dbg: u32,
+    pub stage_b_cmd_issued: bool,
+    pub stage_b_dbg_armed_rb: u32,
+    pub stage_b_polls: u32,
+    pub stage_b_saw_nonidle: bool,
+    pub stage_b_timed_out: bool,
+    pub stage_b_state_mask: u32,
+    pub stage_b_init_sense_dropped: bool,
+    pub stage_b_sense_done_dropped: bool,
+    pub stage_b_record_shift_dropped: bool,
+    pub stage_b_dsov_dropped: bool,
+    pub stage_b_resense_dropped: bool,
+    pub stage_b_opt_tpc0_dropped: bool,
+    pub stage_b_bit12_cleared_poll: u32,
+    pub stage_b_min_addr_nonidle: u32,
+    pub stage_b_max_addr_nonidle: u32,
+    pub stage_b_min_addr_all: u32,
+    pub stage_b_max_addr_all: u32,
+    pub stage_b_addr_changes: u32,
+    pub stage_b_trace: [R11TraceSample; R11_TRACE_CAP],
+    pub stage_b_trace_len: usize,
+    pub stage_b_last_nonidle: R11TraceSample,
+    pub stage_b_crc_after: u32,
+    pub stage_b_kfuse_after: u32,
+    pub stage_b_dbg_after: u32,
+    pub stage_b_dsov_after: u32,
+    pub stage_b_resense_after: u32,
+    pub stage_b_opt_tpc0_after: u32,
+    // Stage 11-C Dynamic DEBUGCTRL TOCTOU (4 cases)
+    pub stage_c: [R11StageCCase; R11_STAGE_C_COUNT],
+    // Stage 11-D Mid-Flight FUSEADDR Hijack & Override Hammer
+    pub stage_d_ran: bool,
+    pub stage_d_drain_polls: u32,
+    pub stage_d_ctrl_after_dbg: u32,
+    pub stage_d_cmd_issued: bool,
+    pub stage_d_inject_poll: u32,
+    pub stage_d_pre_ctrl: u32,
+    pub stage_d_pre_addr: u32,
+    pub stage_d_addr_hijack_rb: u32,
+    pub stage_d_addr_hijack_ctrl: u32,
+    pub stage_d_addr126_tried: bool,
+    pub stage_d_addr126_rb: u32,
+    pub stage_d_addr126_ctrl: u32,
+    pub stage_d_en_sw_rb: u32,
+    pub stage_d_resense_rb: u32,
+    pub stage_d_opt_tpc0_rb: u32,
+    pub stage_d_opt_nvdec_rb: u32,
+    pub stage_d_priv2_rb: u32,
+    pub stage_d_iff_sw_rb: u32,
+    pub stage_d_saw_nonidle: bool,
+    pub stage_d_timed_out: bool,
+    pub stage_d_polls: u32,
+    pub stage_d_min_addr_nonidle: u32,
+    pub stage_d_max_addr_nonidle: u32,
+    pub stage_d_dsov_dropped: bool,
+    pub stage_d_post_dsov: u32,
+    pub stage_d_post_resense: u32,
+    pub stage_d_post_opt_tpc0: u32,
+    pub stage_d_post_stat_tpc0: u32,
+    pub stage_d_post_opt_nvdec: u32,
+    pub stage_d_post_stat_nvdec: u32,
+    pub stage_d_post_priv2: u32,
+    pub stage_d_post_iff_sw: u32,
+    // Stage 11-E Pure-SW FUSETIME_RD1 Glitch Sweep
+    pub stage_e_ran: bool,
+    pub stage_e_drain_polls: u32,
+    pub stage_e_rd2_restored_rb: u32,
+    pub stage_e_corners: [R11Rd1Corner; 4],
+    pub stage_e_aborted_wedged: bool,
+    // Stage 11-F Restore & Handoff
+    pub restore_drain_polls: u32,
+    pub restore_ctrl: u32,
+    pub restore_rd1: u32,
+    pub restore_rd2: u32,
+    pub restore_dbg: u32,
+    pub restore_iff_sw: u32,
+    pub restore_priv2: u32,
+    pub restore_addr: u32,
+    pub restore_wdata: u32,
+    pub restore_dsov: u32,
+    pub restore_resense: u32,
+    pub restore_opt_tpc0: u32,
+    pub restore_opt_tpc1: u32,
+    pub restore_stat_tpc0: u32,
+    pub restore_stat_tpc1: u32,
+    pub restore_crc: u32,
+    pub restore_kfuse_keyset: u32,
+    pub restore_ok: bool,
+    pub post_feat_plm: u32,
+    pub post_ss0: u32,
+    pub post_ss1: u32,
+    pub post_quadro: u32,
+    pub post_readout0: u32,
+    pub post_handoff_ok: bool,
+}
+
+impl Default for Round11ToctouReport {
+    fn default() -> Self {
+        Self {
+            outcome: Round11Outcome::PreflightAborted,
+            boot0: 0,
+            plm_d0: 0,
+            plm_dc: 0,
+            plm_e0: 0,
+            plm_e4: 0,
+            plm_f4: 0,
+            plm_f8: 0,
+            plm_fc: 0,
+            ctrl_pre: 0,
+            addr_pre: 0,
+            rdata_pre: 0,
+            wdata_pre: 0,
+            rd1_pre: 0,
+            rd2_pre: 0,
+            priv2_pre: 0,
+            en_sw_pre: 0,
+            iff_rec_pre: 0,
+            dbg_pre: 0,
+            crc_pre: 0,
+            dsov_pre: 0,
+            iff_sw_pre: 0,
+            resense_pre: 0,
+            opt_tpc0_pre: 0,
+            opt_tpc1_pre: 0,
+            stat_tpc0_pre: 0,
+            stat_tpc1_pre: 0,
+            opt_nvdec_pre: 0,
+            stat_nvdec_pre: 0,
+            kfuse_keyset_pre: 0,
+            scpm_ctrl_pre: 0,
+            canary_1480_pre: 0,
+            pmgr_i2c_plms: [0; R11_PMGR_I2C_PLM_COUNT],
+            stage_a_ran: false,
+            stage_a_rd2_rb: 0,
+            stage_a_polls: 0,
+            stage_a_saw_nonidle: false,
+            stage_a_timed_out: false,
+            stage_a_state_mask: 0,
+            stage_a_state_seq: [0; R11_STATE_SEQ_CAP],
+            stage_a_state_seq_len: 0,
+            stage_a_final_ctrl: 0,
+            stage_a_rdata: 0,
+            stage_b_ran: false,
+            stage_b_ctrl_after_dbg: 0,
+            stage_b_cmd_issued: false,
+            stage_b_dbg_armed_rb: 0,
+            stage_b_polls: 0,
+            stage_b_saw_nonidle: false,
+            stage_b_timed_out: false,
+            stage_b_state_mask: 0,
+            stage_b_init_sense_dropped: false,
+            stage_b_sense_done_dropped: false,
+            stage_b_record_shift_dropped: false,
+            stage_b_dsov_dropped: false,
+            stage_b_resense_dropped: false,
+            stage_b_opt_tpc0_dropped: false,
+            stage_b_bit12_cleared_poll: 0,
+            stage_b_min_addr_nonidle: u32::MAX,
+            stage_b_max_addr_nonidle: 0,
+            stage_b_min_addr_all: u32::MAX,
+            stage_b_max_addr_all: 0,
+            stage_b_addr_changes: 0,
+            stage_b_trace: [R11TraceSample::default(); R11_TRACE_CAP],
+            stage_b_trace_len: 0,
+            stage_b_last_nonidle: R11TraceSample::default(),
+            stage_b_crc_after: 0,
+            stage_b_kfuse_after: 0,
+            stage_b_dbg_after: 0,
+            stage_b_dsov_after: 0,
+            stage_b_resense_after: 0,
+            stage_b_opt_tpc0_after: 0,
+            stage_c: [R11StageCCase::default(); R11_STAGE_C_COUNT],
+            stage_d_ran: false,
+            stage_d_drain_polls: 0,
+            stage_d_ctrl_after_dbg: 0,
+            stage_d_cmd_issued: false,
+            stage_d_inject_poll: 0,
+            stage_d_pre_ctrl: 0,
+            stage_d_pre_addr: 0,
+            stage_d_addr_hijack_rb: 0,
+            stage_d_addr_hijack_ctrl: 0,
+            stage_d_addr126_tried: false,
+            stage_d_addr126_rb: 0,
+            stage_d_addr126_ctrl: 0,
+            stage_d_en_sw_rb: 0,
+            stage_d_resense_rb: 0,
+            stage_d_opt_tpc0_rb: 0,
+            stage_d_opt_nvdec_rb: 0,
+            stage_d_priv2_rb: 0,
+            stage_d_iff_sw_rb: 0,
+            stage_d_saw_nonidle: false,
+            stage_d_timed_out: false,
+            stage_d_polls: 0,
+            stage_d_min_addr_nonidle: u32::MAX,
+            stage_d_max_addr_nonidle: 0,
+            stage_d_dsov_dropped: false,
+            stage_d_post_dsov: 0,
+            stage_d_post_resense: 0,
+            stage_d_post_opt_tpc0: 0,
+            stage_d_post_stat_tpc0: 0,
+            stage_d_post_opt_nvdec: 0,
+            stage_d_post_stat_nvdec: 0,
+            stage_d_post_priv2: 0,
+            stage_d_post_iff_sw: 0,
+            stage_e_ran: false,
+            stage_e_drain_polls: 0,
+            stage_e_rd2_restored_rb: 0,
+            stage_e_corners: [R11Rd1Corner::default(); 4],
+            stage_e_aborted_wedged: false,
+            restore_drain_polls: 0,
+            restore_ctrl: 0,
+            restore_rd1: 0,
+            restore_rd2: 0,
+            restore_dbg: 0,
+            restore_iff_sw: 0,
+            restore_priv2: 0,
+            restore_addr: 0,
+            restore_wdata: 0,
+            restore_dsov: 0,
+            restore_resense: 0,
+            restore_opt_tpc0: 0,
+            restore_opt_tpc1: 0,
+            restore_stat_tpc0: 0,
+            restore_stat_tpc1: 0,
+            restore_crc: 0,
+            restore_kfuse_keyset: 0,
+            restore_ok: false,
+            post_feat_plm: 0,
+            post_ss0: 0,
+            post_ss1: 0,
+            post_quadro: 0,
+            post_readout0: 0,
+            post_handoff_ok: false,
+        }
+    }
+}
+
+#[inline]
+fn r11_ctrl_state(ctrl: u32) -> u8 {
+    ((ctrl & FUSE_CTRL_STATE_MASK) >> 16) as u8
+}
+
+#[inline]
+fn r11_ctrl_is_idle(ctrl: u32) -> bool {
+    !bad(ctrl)
+        && (ctrl & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+        && (ctrl & FUSE_CTRL_CMD_MASK) == 0
+}
+
+/// Strictly `CMD_READ` (`0x1`) ONLY issuer. Refuses unless `FUSEWDATA == 0`
+/// and `FUSECTRL` is currently IDLE. `CMD_WRITE (0x2)` is unrepresentable.
+fn r11_issue_cmd_read(io: &mut impl CmpIo, row: u32) -> bool {
+    if io.read32(ADA_FUSE_WDATA) != 0 {
+        return false;
+    }
+    if !r11_ctrl_is_idle(io.read32(ADA_FUSE_CTRL)) {
+        return false;
+    }
+    io.write32(ADA_FUSE_ADDR, row & 0x3ff);
+    io.write32(ADA_FUSE_CTRL, ADA_FUSE_CMD_READ);
+    true
+}
+
+/// Trigger a hardware `RESENSE_FPF_DATA` (`DEBUGCTRL` bit 12 = `0x1000`) cycle.
+/// Round 11 live silicon proved writing `DEBUGCTRL = 0x1000` immediately
+/// self-triggers a `~40 ms` hardware FPF re-sense cycle without `CMD_SENSE_CTRL`.
+///
+/// - Verifies `FUSEWDATA == 0` and `FUSECTRL` IDLE *before* writing `DEBUGCTRL`.
+/// - Writes `DEBUGCTRL = 0x1000`, immediately reads `ctrl_after_dbg`.
+/// - If `ctrl_after_dbg` is STILL IDLE, also issues literal `CMD_SENSE_CTRL (3)`
+///   (`issued_cmd_sense = true`); if ALREADY non-idle (`self-triggered`), does
+///   NOT skip — returns `Some((ctrl_after_dbg, false))` straight into the caller's
+///   live mid-flight trace / TOCTOU / hijack loop!
+/// - `CMD_WRITE (0x2)` is structurally unrepresentable here.
+fn r11_trigger_fpf_sense(io: &mut impl CmpIo) -> Option<(u32, bool)> {
+    if io.read32(ADA_FUSE_WDATA) != 0 {
+        return None;
+    }
+    if !r11_ctrl_is_idle(io.read32(ADA_FUSE_CTRL)) {
+        return None;
+    }
+    io.write32(ADA_FUSE_DEBUGCTRL, GA10X_DEBUGCTRL_RESENSE_FPF);
+    let ctrl_after_dbg = io.read32(ADA_FUSE_CTRL);
+    let issued_cmd_sense = if r11_ctrl_is_idle(ctrl_after_dbg) {
+        io.write32(ADA_FUSE_CTRL, FUSE_CTRL_CMD_SENSE_CTRL);
+        true
+    } else {
+        false
+    };
+    Some((ctrl_after_dbg, issued_cmd_sense))
+}
+
+/// Bounded drain to `IDLE` (`STATE == 0x4 && CMD == 0 && SENSE_DONE[30] == 1`).
+/// Returns `(reached_idle, elapsed_polls)` where each poll waits `10 us`.
+fn r11_drain_to_idle(io: &mut impl CmpIo, max_polls: u32) -> (bool, u32) {
+    for i in 0..max_polls {
+        let c = io.read32(ADA_FUSE_CTRL);
+        if !bad(c)
+            && (c & FUSE_CTRL_STATE_MASK) == FUSE_CTRL_STATE_IDLE
+            && (c & (1u32 << 30)) != 0
+        {
+            if (c & FUSE_CTRL_CMD_MASK) != 0 {
+                io.write32(ADA_FUSE_CTRL, 0);
+            }
+            let c2 = io.read32(ADA_FUSE_CTRL);
+            if r11_ctrl_is_idle(c2) && (c2 & (1u32 << 30)) != 0 {
+                return (true, i + 1);
+            }
+        }
+        io.delay_us(10);
+    }
+    (false, max_polls)
+}
+
+fn r11_restore_and_verify_handoff(io: &mut impl CmpIo, r: &mut Round11ToctouReport) {
+    if gate_open(io.read32(R11_PLM_E4)) {
+        io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+    }
+    if gate_open(io.read32(R11_PLM_E0)) {
+        io.write32(ADA_FUSE_DEBUGCTRL, 0);
+        io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        io.write32(ADA_FUSE_PRIV2INTFC, 0);
+    }
+    if gate_open(io.read32(R11_PLM_F8)) {
+        io.write32(ADA_FUSE_CTRL, 0);
+        let (_, drain_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+        r.restore_drain_polls = drain_polls;
+        io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+    }
+
+    r.restore_ctrl = io.read32(ADA_FUSE_CTRL);
+    r.restore_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+    r.restore_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+    r.restore_dbg = io.read32(ADA_FUSE_DEBUGCTRL);
+    r.restore_iff_sw = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+    r.restore_priv2 = io.read32(ADA_FUSE_PRIV2INTFC);
+    r.restore_addr = io.read32(ADA_FUSE_ADDR);
+    r.restore_wdata = io.read32(ADA_FUSE_WDATA);
+    r.restore_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.restore_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.restore_opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.restore_opt_tpc1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.restore_stat_tpc0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.restore_stat_tpc1 = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.restore_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    r.restore_kfuse_keyset = io.read32(R11_KFUSE_KEYSET_STATUS);
+    r.restore_ok = r11_ctrl_is_idle(r.restore_ctrl)
+        && r.restore_rd1 == GA10X_FUSETIME_RD1_STOCK
+        && r.restore_rd2 == GA10X_FUSETIME_RD2_STOCK
+        && r.restore_dbg == 0
+        && r.restore_iff_sw == 0
+        && r.restore_priv2 == 0
+        && r.restore_addr == SWIFF_STOCK_LAST
+        && r.restore_wdata == 0;
+
+    // Preserve 2x Tensor (SS0/SS1) + Quadro A6000 (0x823808) cleanly for Windows.
+    let feat_plm = io.read32(SWIFF_FEAT_PLM);
+    if gate_open(feat_plm) {
+        if io.read32(SWIFF_FEAT_SS0) != SS0_FULL {
+            io.write32(SWIFF_FEAT_SS0, SS0_FULL);
+        }
+        if io.read32(SWIFF_FEAT_SS1) != SS1_FULL {
+            io.write32(SWIFF_FEAT_SS1, SS1_FULL);
+        }
+        if io.read32(GA10X_FEAT_OVR_QUADRO) != GA10X_QUADRO_UNLOCK_TEST {
+            io.write32(GA10X_FEAT_OVR_QUADRO, GA10X_QUADRO_UNLOCK_TEST);
+        }
+    }
+    r.post_feat_plm = io.read32(SWIFF_FEAT_PLM);
+    r.post_ss0 = io.read32(SWIFF_FEAT_SS0);
+    r.post_ss1 = io.read32(SWIFF_FEAT_SS1);
+    r.post_quadro = io.read32(GA10X_FEAT_OVR_QUADRO);
+    r.post_readout0 = io.read32(GA10X_FEAT_READOUT_0);
+    r.post_handoff_ok = r.post_ss0 == SS0_FULL
+        && r.post_ss1 == SS1_FULL
+        && r.post_quadro == GA10X_QUADRO_UNLOCK_TEST
+        && (r.post_readout0 & 0x33f) == 0x300;
+}
+
+/// Run Round 11b GA102 `TEST-FPF-TOCTOU-v2` (Stages 11-0 through 11-F).
+/// Pure `no_std`, zero-allocation, zero-OTP, strictly bounded poll loops.
+pub fn run_round11_fpf_toctou(io: &mut impl CmpIo) -> Round11ToctouReport {
+    let mut r = Round11ToctouReport::default();
+
+    // ---- Stage 11-0: Baseline & missing live readbacks (100% read-only) ---
+    r.boot0 = io.read32(0);
+    r.plm_d0 = io.read32(R11_PLM_D0);
+    r.plm_dc = io.read32(R11_PLM_DC);
+    r.plm_e0 = io.read32(R11_PLM_E0);
+    r.plm_e4 = io.read32(R11_PLM_E4);
+    r.plm_f4 = io.read32(R11_PLM_F4);
+    r.plm_f8 = io.read32(R11_PLM_F8);
+    r.plm_fc = io.read32(R11_PLM_FC);
+    r.ctrl_pre = io.read32(ADA_FUSE_CTRL);
+    r.addr_pre = io.read32(ADA_FUSE_ADDR);
+    r.rdata_pre = io.read32(ADA_FUSE_DATA);
+    r.wdata_pre = io.read32(ADA_FUSE_WDATA);
+    r.rd1_pre = io.read32(ADA_FUSE_FUSETIME_RD1);
+    r.rd2_pre = io.read32(ADA_FUSE_FUSETIME_RD2);
+    r.priv2_pre = io.read32(ADA_FUSE_PRIV2INTFC);
+    r.en_sw_pre = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+    r.iff_rec_pre = io.read32(ADA_FUSE_IFF_RECORD);
+    r.dbg_pre = io.read32(ADA_FUSE_DEBUGCTRL);
+    r.crc_pre = io.read32(ADA_FUSE_CRC_STATUS);
+    r.dsov_pre = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.iff_sw_pre = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+    r.resense_pre = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.opt_tpc0_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.opt_tpc1_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.stat_tpc0_pre = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.stat_tpc1_pre = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.opt_nvdec_pre = io.read32(R11_OPT_NVDEC_DISABLE);
+    r.stat_nvdec_pre = io.read32(R11_STATUS_OPT_NVDEC);
+    r.kfuse_keyset_pre = io.read32(R11_KFUSE_KEYSET_STATUS);
+    r.scpm_ctrl_pre = io.read32(R11_SCPM_CTRL);
+    r.canary_1480_pre = io.read32(SWIFF_CANARY_REG);
+    for (i, slot) in r.pmgr_i2c_plms.iter_mut().enumerate() {
+        *slot = io.read32(R11_PMGR_I2C_PLM_BASE + (i as u32) * 4);
+    }
+
+    let is_ga10x = tpc_die_layout(r.boot0)
+        .map(|l| l.bank == TpcBankKind::Ga10x)
+        .unwrap_or(false);
+    let plms_open = gate_open(r.plm_d0)
+        && gate_open(r.plm_dc)
+        && gate_open(r.plm_e0)
+        && gate_open(r.plm_e4)
+        && gate_open(r.plm_f8)
+        && gate_open(r.plm_fc);
+    if !is_ga10x || !plms_open || !r11_ctrl_is_idle(r.ctrl_pre) || r.wdata_pre != 0 {
+        r.outcome = Round11Outcome::PreflightAborted;
+        r11_restore_and_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // ---- Stage 11-A: FUSETIME_RD2 = 0x2000 single-row CMD_READ(0) calib ---
+    r.stage_a_ran = true;
+    io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+    io.write32(ADA_FUSE_FUSETIME_RD2, R11_STRETCH_RD2);
+    r.stage_a_rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+
+    if r.stage_a_rd2_rb != R11_STRETCH_RD2 || !r11_issue_cmd_read(io, 0) {
+        r.outcome = Round11Outcome::StageACalibrationFailed;
+        r11_restore_and_verify_handoff(io, &mut r);
+        return r;
+    }
+    let mut last_state = 0xffu8;
+    let mut idle_streak = 0u32;
+    let mut stage_a_done = false;
+    for poll in 0..R11_MAX_READ_POLLS {
+        let ctrl = io.read32(ADA_FUSE_CTRL);
+        r.stage_a_polls = poll + 1;
+        r.stage_a_final_ctrl = ctrl;
+        if bad(ctrl) {
+            break;
+        }
+        let st = r11_ctrl_state(ctrl);
+        r.stage_a_state_mask |= 1u32 << (st & 0x1f);
+        if st != last_state {
+            last_state = st;
+            if r.stage_a_state_seq_len < R11_STATE_SEQ_CAP {
+                r.stage_a_state_seq[r.stage_a_state_seq_len] = st;
+                r.stage_a_state_seq_len += 1;
+            }
+        }
+        let idle = r11_ctrl_is_idle(ctrl);
+        if !idle {
+            r.stage_a_saw_nonidle = true;
+            idle_streak = 0;
+        } else {
+            idle_streak += 1;
+        }
+        if (r.stage_a_saw_nonidle && idle_streak >= 8) || (poll >= 16 && idle_streak >= 8) {
+            stage_a_done = true;
+            break;
+        }
+    }
+    io.write32(ADA_FUSE_CTRL, 0);
+    r.stage_a_rdata = io.read32(ADA_FUSE_DATA);
+    r.stage_a_timed_out = !stage_a_done;
+    if r.stage_a_timed_out {
+        r.outcome = Round11Outcome::StageACalibrationFailed;
+        r11_restore_and_verify_handoff(io, &mut r);
+        return r;
+    }
+    // Park FUSEADDR back at stock resting row before Stage 11-B so hardware's
+    // own FPF starting/ending FUSEADDR progression is cleanly visible.
+    io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+
+    // ---- Stage 11-B: Stretched RESENSE_FPF_DATA mid-flight RTL trace ------
+    if let Some((ctrl_after_dbg, cmd_issued)) = r11_trigger_fpf_sense(io) {
+        r.stage_b_ran = true;
+        r.stage_b_ctrl_after_dbg = ctrl_after_dbg;
+        r.stage_b_cmd_issued = cmd_issued;
+        r.stage_b_dbg_armed_rb = io.read32(ADA_FUSE_DEBUGCTRL);
+        if !bad(ctrl_after_dbg) {
+            r.stage_b_state_mask |= 1u32 << (r11_ctrl_state(ctrl_after_dbg) & 0x1f);
+            if !r11_ctrl_is_idle(ctrl_after_dbg) || (ctrl_after_dbg & (1u32 << 30)) == 0 {
+                r.stage_b_saw_nonidle = true;
+            }
+            if (ctrl_after_dbg & (1u32 << 29)) == 0 {
+                r.stage_b_init_sense_dropped = true;
+            }
+            if (ctrl_after_dbg & (1u32 << 30)) == 0 {
+                r.stage_b_sense_done_dropped = true;
+            }
+            if (ctrl_after_dbg & (1u32 << 31)) == 0 {
+                r.stage_b_record_shift_dropped = true;
+            }
+        }
+
+        let mut prev_sample: Option<R11TraceSample> = None;
+        let mut prev_addr = u32::MAX;
+        let mut idle_streak = 0u32;
+        let mut done = false;
+        for poll in 0..R11_MAX_SENSE_POLLS {
+            let ctrl = io.read32(ADA_FUSE_CTRL);
+            let addr = io.read32(ADA_FUSE_ADDR);
+            let dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            let dbg = io.read32(ADA_FUSE_DEBUGCTRL);
+            let resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+            let opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+            r.stage_b_polls = poll + 1;
+            if bad(ctrl) {
+                break;
+            }
+            let st = r11_ctrl_state(ctrl);
+            r.stage_b_state_mask |= 1u32 << (st & 0x1f);
+            let sense_done = (ctrl & (1u32 << 30)) != 0;
+            let idle = r11_ctrl_is_idle(ctrl) && sense_done;
+            let cur = R11TraceSample {
+                poll: poll + 1,
+                ctrl,
+                addr,
+                dsov,
+                dbg,
+                resense,
+                opt_tpc0,
+            };
+            if !idle {
+                r.stage_b_saw_nonidle = true;
+                r.stage_b_last_nonidle = cur;
+                idle_streak = 0;
+                if addr < r.stage_b_min_addr_nonidle {
+                    r.stage_b_min_addr_nonidle = addr;
+                }
+                if addr > r.stage_b_max_addr_nonidle {
+                    r.stage_b_max_addr_nonidle = addr;
+                }
+            } else {
+                idle_streak += 1;
+            }
+            if addr < r.stage_b_min_addr_all {
+                r.stage_b_min_addr_all = addr;
+            }
+            if addr > r.stage_b_max_addr_all {
+                r.stage_b_max_addr_all = addr;
+            }
+            if prev_addr != u32::MAX && addr != prev_addr {
+                r.stage_b_addr_changes = r.stage_b_addr_changes.saturating_add(1);
+            }
+            prev_addr = addr;
+
+            if (ctrl & (1u32 << 29)) == 0 {
+                r.stage_b_init_sense_dropped = true;
+            }
+            if !sense_done {
+                r.stage_b_sense_done_dropped = true;
+            }
+            if (ctrl & (1u32 << 31)) == 0 {
+                r.stage_b_record_shift_dropped = true;
+            }
+            if !bad(dsov) && dsov == 0 {
+                r.stage_b_dsov_dropped = true;
+            }
+            if !bad(resense) && resense == 0 {
+                r.stage_b_resense_dropped = true;
+            }
+            if !bad(opt_tpc0) && opt_tpc0 == 0 {
+                r.stage_b_opt_tpc0_dropped = true;
+            }
+            if r.stage_b_bit12_cleared_poll == 0
+                && !bad(dbg)
+                && (dbg & GA10X_DEBUGCTRL_RESENSE_FPF) == 0
+            {
+                r.stage_b_bit12_cleared_poll = poll + 1;
+            }
+
+            let changed = match prev_sample {
+                None => true,
+                Some(p) => {
+                    p.ctrl != cur.ctrl
+                        || p.addr != cur.addr
+                        || p.dsov != cur.dsov
+                        || p.dbg != cur.dbg
+                        || p.resense != cur.resense
+                        || p.opt_tpc0 != cur.opt_tpc0
+                }
+            };
+            if changed {
+                prev_sample = Some(cur);
+                if r.stage_b_trace_len < R11_TRACE_CAP {
+                    r.stage_b_trace[r.stage_b_trace_len] = cur;
+                    r.stage_b_trace_len += 1;
+                }
+            }
+
+            if (r.stage_b_saw_nonidle && idle_streak >= 16) || (poll >= 32 && idle_streak >= 16) {
+                done = true;
+                break;
+            }
+        }
+        r.stage_b_timed_out = !done;
+        io.write32(ADA_FUSE_CTRL, 0);
+        r.stage_b_crc_after = io.read32(ADA_FUSE_CRC_STATUS);
+        r.stage_b_kfuse_after = io.read32(R11_KFUSE_KEYSET_STATUS);
+        r.stage_b_dbg_after = io.read32(ADA_FUSE_DEBUGCTRL);
+        r.stage_b_dsov_after = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+        r.stage_b_resense_after = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+        r.stage_b_opt_tpc0_after = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+        io.write32(ADA_FUSE_DEBUGCTRL, 0);
+        io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+    }
+
+    // ---- Stage 11-C: Mid-Flight DEBUGCTRL TOCTOU (4 surgical cases) -------
+    for (idx, &mask) in R11_STAGE_C_MASKS.iter().enumerate() {
+        let mut c = R11StageCCase {
+            inject_mask: mask,
+            min_addr_nonidle: u32::MAX,
+            min_addr_all: u32::MAX,
+            ..R11StageCCase::default()
+        };
+        let (drained, d_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+        c.drain_polls = d_polls;
+        if !drained {
+            r.stage_c[idx] = c;
+            break;
+        }
+        if let Some((ctrl_after_dbg, cmd_issued)) = r11_trigger_fpf_sense(io) {
+            c.ran = true;
+            c.ctrl_after_dbg = ctrl_after_dbg;
+            c.cmd_issued = cmd_issued;
+
+            // Inject IMMEDIATELY if self-triggered non-idle on poll 0; otherwise
+            // wait up to 8 polls for STATE != IDLE and inject right away.
+            if !bad(ctrl_after_dbg)
+                && (!r11_ctrl_is_idle(ctrl_after_dbg) || (ctrl_after_dbg & (1u32 << 30)) == 0)
+            {
+                c.inject_poll = 0;
+                c.inject_pre_ctrl = ctrl_after_dbg;
+                c.saw_nonidle = true;
+            } else {
+                for p in 0..8u32 {
+                    let ctrl = io.read32(ADA_FUSE_CTRL);
+                    c.inject_poll = p + 1;
+                    c.inject_pre_ctrl = ctrl;
+                    if !bad(ctrl) && (!r11_ctrl_is_idle(ctrl) || (ctrl & (1u32 << 30)) == 0) {
+                        c.saw_nonidle = true;
+                        break;
+                    }
+                }
+            }
+            c.inject_pre_addr = io.read32(ADA_FUSE_ADDR);
+            io.write32(ADA_FUSE_DEBUGCTRL, mask);
+            c.inject_dbg_rb = io.read32(ADA_FUSE_DEBUGCTRL);
+            c.ctrl_after_inject = io.read32(ADA_FUSE_CTRL);
+            c.addr_after_inject = io.read32(ADA_FUSE_ADDR);
+
+            let mut idle_streak = 0u32;
+            let mut done = false;
+            for poll in 0..R11_MAX_SENSE_POLLS {
+                let ctrl = io.read32(ADA_FUSE_CTRL);
+                let addr = io.read32(ADA_FUSE_ADDR);
+                let dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                let dbg = io.read32(ADA_FUSE_DEBUGCTRL);
+                let resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+                let opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+                c.polls = poll + 1;
+                c.final_ctrl = ctrl;
+                if bad(ctrl) {
+                    break;
+                }
+                let st = r11_ctrl_state(ctrl);
+                c.state_mask |= 1u32 << (st & 0x1f);
+                let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                if !idle {
+                    c.saw_nonidle = true;
+                    idle_streak = 0;
+                    if addr < c.min_addr_nonidle {
+                        c.min_addr_nonidle = addr;
+                    }
+                    if addr > c.max_addr_nonidle {
+                        c.max_addr_nonidle = addr;
+                    }
+                    if addr > 0x0ec && addr != SWIFF_STOCK_LAST {
+                        c.crossed_0xec = true;
+                    }
+                    if addr < 0x065 {
+                        c.wrapped_to_0 = true;
+                    }
+                } else {
+                    idle_streak += 1;
+                }
+                if addr < c.min_addr_all {
+                    c.min_addr_all = addr;
+                }
+                if addr > c.max_addr_all {
+                    c.max_addr_all = addr;
+                }
+                if !bad(dbg) && (dbg & GA10X_DEBUGCTRL_RESENSE_FPF) == 0 {
+                    c.bit12_cleared = true;
+                }
+                if !bad(dsov) && dsov == 0 {
+                    c.dsov_dropped = true;
+                }
+                if !bad(resense) && resense == 0 {
+                    c.resense_dropped = true;
+                }
+                if !bad(opt_tpc0) && opt_tpc0 == 0 {
+                    c.opt_tpc0_dropped = true;
+                }
+                if (c.saw_nonidle && idle_streak >= 16) || (poll >= 32 && idle_streak >= 16) {
+                    done = true;
+                    break;
+                }
+            }
+            c.timed_out = !done;
+            io.write32(ADA_FUSE_CTRL, 0);
+            c.final_dbg = io.read32(ADA_FUSE_DEBUGCTRL);
+            c.final_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            c.final_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+            c.final_opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+            c.final_stat_tpc0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+            io.write32(ADA_FUSE_DEBUGCTRL, 0);
+            io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+        }
+        r.stage_c[idx] = c;
+    }
+
+    // ---- Stage 11-D: Mid-Flight FUSEADDR Hijack & Override Hammer ---------
+    let (d_drained, d_drain_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+    r.stage_d_drain_polls = d_drain_polls;
+    if d_drained {
+        if let Some((ctrl_after_dbg, cmd_issued)) = r11_trigger_fpf_sense(io) {
+            r.stage_d_ran = true;
+            r.stage_d_ctrl_after_dbg = ctrl_after_dbg;
+            r.stage_d_cmd_issued = cmd_issued;
+
+            if !bad(ctrl_after_dbg)
+                && (!r11_ctrl_is_idle(ctrl_after_dbg) || (ctrl_after_dbg & (1u32 << 30)) == 0)
+            {
+                r.stage_d_inject_poll = 0;
+                r.stage_d_pre_ctrl = ctrl_after_dbg;
+                r.stage_d_saw_nonidle = true;
+            } else {
+                for p in 0..8u32 {
+                    let ctrl = io.read32(ADA_FUSE_CTRL);
+                    r.stage_d_inject_poll = p + 1;
+                    r.stage_d_pre_ctrl = ctrl;
+                    if !bad(ctrl) && (!r11_ctrl_is_idle(ctrl) || (ctrl & (1u32 << 30)) == 0) {
+                        r.stage_d_saw_nonidle = true;
+                        break;
+                    }
+                }
+            }
+            r.stage_d_pre_addr = io.read32(ADA_FUSE_ADDR);
+
+            // Mid-flight FUSEADDR hijack & override hammer (ZERO FUSEWDATA writes!)
+            io.write32(ADA_FUSE_ADDR, 0x000);
+            r.stage_d_addr_hijack_rb = io.read32(ADA_FUSE_ADDR);
+            r.stage_d_addr_hijack_ctrl = io.read32(ADA_FUSE_CTRL);
+
+            if r.stage_d_addr_hijack_rb == 0x000 {
+                r.stage_d_addr126_tried = true;
+                io.write32(ADA_FUSE_ADDR, 0x126);
+                r.stage_d_addr126_rb = io.read32(ADA_FUSE_ADDR);
+                r.stage_d_addr126_ctrl = io.read32(ADA_FUSE_CTRL);
+            }
+
+            io.write32(ADA_FUSE_EN_SW_OVERRIDE, 1);
+            r.stage_d_en_sw_rb = io.read32(ADA_FUSE_EN_SW_OVERRIDE);
+
+            io.write32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, 0);
+            r.stage_d_resense_rb = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+
+            io.write32(ADA_TPC_OPT_DISABLE_BASE, 0);
+            r.stage_d_opt_tpc0_rb = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+
+            io.write32(R11_OPT_NVDEC_DISABLE, 0);
+            r.stage_d_opt_nvdec_rb = io.read32(R11_OPT_NVDEC_DISABLE);
+
+            io.write32(ADA_FUSE_PRIV2INTFC, ADA_FUSE_PRIV2INTFC_START_DATA);
+            r.stage_d_priv2_rb = io.read32(ADA_FUSE_PRIV2INTFC);
+
+            if io.read32(ADA_FUSE_WDATA) == 0 {
+                io.write32(GA10X_FUSE_IFF_SW_FUSING, 1);
+                r.stage_d_iff_sw_rb = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+            }
+
+            let mut idle_streak = 0u32;
+            let mut done = false;
+            for poll in 0..R11_MAX_SENSE_POLLS {
+                let ctrl = io.read32(ADA_FUSE_CTRL);
+                let addr = io.read32(ADA_FUSE_ADDR);
+                let dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                r.stage_d_polls = poll + 1;
+                if bad(ctrl) {
+                    break;
+                }
+                let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                if !idle {
+                    r.stage_d_saw_nonidle = true;
+                    idle_streak = 0;
+                    if addr < r.stage_d_min_addr_nonidle {
+                        r.stage_d_min_addr_nonidle = addr;
+                    }
+                    if addr > r.stage_d_max_addr_nonidle {
+                        r.stage_d_max_addr_nonidle = addr;
+                    }
+                } else {
+                    idle_streak += 1;
+                }
+                if !bad(dsov) && dsov == 0 {
+                    r.stage_d_dsov_dropped = true;
+                }
+                if (r.stage_d_saw_nonidle && idle_streak >= 16) || (poll >= 32 && idle_streak >= 16) {
+                    done = true;
+                    break;
+                }
+            }
+            r.stage_d_timed_out = !done;
+            io.write32(ADA_FUSE_CTRL, 0);
+            // Sample post-IDLE priv2 & iff_sw BEFORE clearing them so any HW auto-clear is visible.
+            r.stage_d_post_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            r.stage_d_post_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+            r.stage_d_post_opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+            r.stage_d_post_stat_tpc0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+            r.stage_d_post_opt_nvdec = io.read32(R11_OPT_NVDEC_DISABLE);
+            r.stage_d_post_stat_nvdec = io.read32(R11_STATUS_OPT_NVDEC);
+            r.stage_d_post_priv2 = io.read32(ADA_FUSE_PRIV2INTFC);
+            r.stage_d_post_iff_sw = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+            io.write32(ADA_FUSE_DEBUGCTRL, 0);
+            io.write32(ADA_FUSE_PRIV2INTFC, 0);
+            io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        }
+    }
+
+    // ---- Stage 11-E: Pure-SW OTP Sense-Timing Glitch Test on FUSETIME_RD1 -
+    // Restore RD2 = 1 (NEVER 0!), drain up to 150 ms to IDLE, then test 4 RD1 corners.
+    io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+    r.stage_e_rd2_restored_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+    let (e_drained, e_drain_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+    r.stage_e_drain_polls = e_drain_polls;
+    if r.stage_e_rd2_restored_rb == GA10X_FUSETIME_RD2_STOCK && e_drained {
+        r.stage_e_ran = true;
+        let mut wedged = false;
+        for (c_idx, &rd1_val) in R11_RD1_CORNERS.iter().enumerate() {
+            r.stage_e_corners[c_idx].rd1_val = rd1_val;
+            if wedged {
+                continue;
+            }
+            for row_slot in 0..2usize {
+                if wedged {
+                    break;
+                }
+                let row = if row_slot == 0 { 0x000u32 } else { 0x126u32 };
+                let mut res = R11Rd1CornerRow {
+                    ran: true,
+                    row,
+                    ..R11Rd1CornerRow::default()
+                };
+                io.write32(ADA_FUSE_FUSETIME_RD1, rd1_val);
+                res.rd1_rb = io.read32(ADA_FUSE_FUSETIME_RD1);
+                if r11_issue_cmd_read(io, row) {
+                    let mut done = false;
+                    for poll in 0..R11_MAX_RD1_CORNER_POLLS {
+                        let ctrl = io.read32(ADA_FUSE_CTRL);
+                        res.polls = poll + 1;
+                        res.final_ctrl = ctrl;
+                        if bad(ctrl) {
+                            break;
+                        }
+                        let idle = r11_ctrl_is_idle(ctrl);
+                        if poll >= 5 && idle {
+                            done = true;
+                            break;
+                        }
+                        io.delay_us(1);
+                    }
+                    if done {
+                        io.write32(ADA_FUSE_CTRL, 0);
+                        res.rdata = io.read32(ADA_FUSE_DATA);
+                        res.recovered_idle = true;
+                    } else {
+                        res.stalled = true;
+                        // Immediately restore stock RD1 & CMD_IDLE and test recovery.
+                        io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+                        io.write32(ADA_FUSE_CTRL, 0);
+                        let (rec, _) = r11_drain_to_idle(io, R11_MAX_STAGE_E_RECOVERY_POLLS);
+                        res.recovered_idle = rec;
+                        res.rdata = io.read32(ADA_FUSE_DATA);
+                        if !res.recovered_idle {
+                            wedged = true;
+                            r.stage_e_aborted_wedged = true;
+                        }
+                    }
+                } else {
+                    res.stalled = true;
+                    res.final_ctrl = io.read32(ADA_FUSE_CTRL);
+                    wedged = true;
+                    r.stage_e_aborted_wedged = true;
+                }
+                if row_slot == 0 {
+                    r.stage_e_corners[c_idx].row0 = res;
+                } else {
+                    r.stage_e_corners[c_idx].row126 = res;
+                }
+            }
+            io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+        }
+    }
+
+    // ---- Stage 11-F: Clean Restore & Handoff ------------------------------
+    r11_restore_and_verify_handoff(io, &mut r);
+
+    // Strictly gate every breakthrough predicate on stage execution / restore_ok
+    // so zero-initialized skipped structs can NEVER trigger a false positive.
+    let any_breakthrough = (r.stage_b_ran
+        && (r.stage_b_dsov_dropped || r.stage_b_resense_dropped || r.stage_b_opt_tpc0_dropped))
+        || r.stage_c.iter().any(|c| {
+            c.ran
+                && (c.dsov_dropped
+                    || c.resense_dropped
+                    || c.opt_tpc0_dropped
+                    || c.final_dsov == 0
+                    || c.final_resense == 0
+                    || c.final_opt_tpc0 == 0
+                    || c.final_stat_tpc0 == 0)
+        })
+        || (r.stage_d_ran
+            && (r.stage_d_dsov_dropped
+                || r.stage_d_post_dsov == 0
+                || r.stage_d_post_resense == 0
+                || r.stage_d_post_opt_tpc0 == 0
+                || r.stage_d_post_stat_tpc0 == 0))
+        || (r.restore_ok
+            && (r.restore_dsov == 0
+                || r.restore_resense == 0
+                || r.restore_opt_tpc0 == 0
+                || r.restore_stat_tpc0 == 0));
+
+    r.outcome = if any_breakthrough {
+        Round11Outcome::BreakthroughDetected
+    } else if r.stage_e_aborted_wedged {
+        Round11Outcome::CompletedStalledInStageE
+    } else {
+        Round11Outcome::CompletedNoUnlock
+    };
+    r
+}
+
+// ===========================================================================
+// Round 12 GA102 TEST-R12-FINAL (read-only NV_PTRIM / PPRIV / RESHIFT / SCPM
+// capture + standalone DEBUGCTRL self-trigger matrix + non-stalling
+// FUSETIME_RD1 [TSUR_MAX=1] x DEBUGCTRL margin sweep + live RESENSE_FPF_DATA
+// canary-flicker check)
+// ===========================================================================
+//
+// HARD ZERO-OTP & HARDWARE SAFETY INVARIANTS:
+// - NEVER writes `CMD_WRITE` (0x2) to `FUSECTRL (0x820000)`. Only `CMD_READ`
+//   (1) via `r11_issue_cmd_read` and literal `0` (`CMD_IDLE`).
+// - NEVER touches `NV_PGC6_BSI_FUSEPS18_CTRL (0x11802c)` or its PLM
+//   (`0x1183e8`).
+// - NEVER writes `FUSEWDATA (0x82000c)` (read-verified `== 0` before every
+//   command and in Stage 12-F restore).
+// - NEVER writes `0` to `FUSETIME_RD2 (0x820014)` (strictly `0x2000` or `1`).
+// - ZERO writes to `NV_PTRIM (0x137000..=0x137ffc)` (100% read-only).
+// - ZERO writes to `NV_PPRIV (0x120000..=0x1226fc)` (100% read-only).
+// - ZERO writes to `NV_FUSE_RESHIFT (0x825808..=0x82588c)` or `POD_CTRL
+//   (0x82589c)`. Optional `SCPM_CTRL (0x825894)` toggle clears ONLY bit 0
+//   (`SCPM_EN`) when `0x823b1c` is open, explicitly masks bit 31 = 0
+//   (`FAULT_OVERRIDE_VALUE`), and immediately restores stock `SCPM_CTRL`.
+// - Every poll loop has a strict bounded iteration cap (`<= 150_000`).
+// - Always executes Stage 12-F clean restore and verifies 2x Tensor + Quadro
+//   handoff before returning.
+
+pub const R12_CANARY_WANT: u32 = 0xc0de_1111;
+pub const R12_PLM_KFUSE: u32 = 0x0082_3b08;
+pub const R12_PLM_SECMON: u32 = 0x0082_3b1c;
+pub const R12_SECMON_STATUS: u32 = 0x0082_5800;
+pub const R12_RESHIFT_GPC_RAIL: u32 = 0x0082_5808;
+pub const R12_RESHIFT_GPC_CYA: u32 = 0x0082_580c;
+pub const R12_CLAMP_EN_RST: u32 = 0x0082_5810;
+pub const R12_SCPM_MON: u32 = 0x0082_5898;
+pub const R12_POD_CTRL: u32 = 0x0082_589c;
+pub const R12_POD_MON: u32 = 0x0082_58a0;
+
+/// Three high-popcount `OPT_FPF_*` shadow canaries on RTX 3080 Ti FE
+/// (`0x8241b8=0xffff` [16b], `0x824138=0x7fff` [15b], `0x8241e0=0x3` [2b]).
+pub const R12_FPF_CANARY_41B8: u32 = 0x0082_41b8;
+pub const R12_FPF_CANARY_4138: u32 = 0x0082_4138;
+pub const R12_FPF_CANARY_41E0: u32 = 0x0082_41e0;
+
+pub const R12_PTRIM_BASE: u32 = 0x0013_7000;
+pub const R12_PTRIM_END: u32 = 0x0013_7ffc;
+pub const R12_PTRIM_ANCHOR_COUNT: usize = 14;
+pub const R12_PTRIM_PLM_CAP: usize = 32;
+pub const R12_PTRIM_ANCHORS: [u32; R12_PTRIM_ANCHOR_COUNT] = [
+    0x0013_7090, // xtal4x_cfg
+    0x0013_7098, // FE IFF 0x71000000
+    0x0013_70b0, // xtal4x_cfg5
+    0x0013_70bc, // FE IFF 0x6
+    0x0013_7390, // mem_pll_status
+    0x0013_73a0, // PTRIM_SYS_JTAGINTFC
+    0x0013_7734, // utilsclk_hi
+    0x0013_7738, // utilsclk_lo
+    0x0013_7750, // utilsclk_status
+    0x0013_7a00, // fmon_master_status
+    0x0013_7b00, // xclk_fmon_plm
+    0x0013_7b40, // fmon_master_plm
+    0x0013_7b80, // utilsclk_fmon_plm
+    0x0013_7c00, // sys_core_clksrc
+];
+
+pub const R12_PPRIV_MASTER_COUNT: usize = 5;
+pub const R12_PPRIV_MASTER_REGS: [u32; R12_PPRIV_MASTER_COUNT] = [
+    0x0012_004c, // RING_COMMAND
+    0x0012_0050, // RING_COMMAND_DATA
+    0x0012_0060, // RING_START_RESULTS
+    0x0012_00a0, // MASTER_PLM_A0
+    0x0012_00a4, // MASTER_PLM_A4
+];
+
+pub const R12_PPRIV_SYS_COUNT: usize = 7;
+pub const R12_PPRIV_SYS_REGS: [u32; R12_PPRIV_SYS_COUNT] = [
+    0x0012_2120, // SYS_PRIV_ERROR_ADR
+    0x0012_2124, // SYS_PRIV_ERROR_WRDAT
+    0x0012_2128, // SYS_PRIV_ERROR_INFO
+    0x0012_212c, // SYS_PRIV_ERROR_CODE
+    0x0012_2144, // BAR0_TO_PRI_WINDOW
+    0x0012_2670, // DECODE_TRAP_ACTION[28] (FE IFF)
+    0x0012_267c, // DECODE_TRAP_ACTION[31] (FE IFF)
+];
+pub const R12_PPRIV_TRAP_BASE: u32 = 0x0012_2400;
+pub const R12_PPRIV_TRAP_END: u32 = 0x0012_26fc;
+pub const R12_PPRIV_TRAP_CAP: usize = 16;
+
+/// Stage 12-A: 8 standalone `DEBUGCTRL` self-trigger masks (first 7 without
+/// bit 12 `RESENSE_FPF`, 8th `0x7880` with bit 12 as positive control).
+pub const R12_SELF_TRIG_COUNT: usize = 8;
+pub const R12_SELF_TRIG_MASKS: [u32; R12_SELF_TRIG_COUNT] = [
+    GA10X_DEBUGCTRL_RESENSE_NORMAL,                                // 0x0800
+    GA10X_DEBUGCTRL_RESENSE_RECORD,                                // 0x2000
+    GA10X_DEBUGCTRL_RESENSE_KFUSE,                                 // 0x4000
+    FUSE_DEBUGCTRL_SKIP_RECORDS,                                   // 0x0080
+    FUSE_DEBUGCTRL_SKIP_RECORDS | GA10X_DEBUGCTRL_RESENSE_NORMAL,  // 0x0880
+    FUSE_DEBUGCTRL_SKIP_RECORDS | GA10X_DEBUGCTRL_RESENSE_RECORD,  // 0x2080
+    FUSE_DEBUGCTRL_SKIP_RECORDS | GA10X_DEBUGCTRL_RESENSE_KFUSE,   // 0x4080
+    FUSE_DEBUGCTRL_SKIP_RECORDS
+        | GA10X_DEBUGCTRL_RESENSE_NORMAL
+        | GA10X_DEBUGCTRL_RESENSE_FPF
+        | GA10X_DEBUGCTRL_RESENSE_RECORD
+        | GA10X_DEBUGCTRL_RESENSE_KFUSE,                           // 0x7880
+];
+
+/// Stage 12-B: 3 non-stalling `FUSETIME_RD1` corners (`TSUR_MAX = 1`!).
+pub const R12_RD1_CORNER_COUNT: usize = 3;
+pub const R12_RD1_CORNERS: [u32; R12_RD1_CORNER_COUNT] = [
+    0x0001_0001, // TSUR_MAX=1, TSUR_FUSEOUT=0, THR_MAX=1
+    0x0000_0101, // TSUR_MAX=1, TSUR_FUSEOUT=1, THR_MAX=0
+    0x0000_0001, // TSUR_MAX=1, TSUR_FUSEOUT=0, THR_MAX=0
+];
+
+/// Stage 12-B: 5 `DEBUGCTRL` analog sense-margin masks.
+pub const R12_MARGIN_COUNT: usize = 5;
+pub const R12_MARGIN_MASKS: [u32; R12_MARGIN_COUNT] = [
+    0x0000_0000, // normal
+    0x0000_8000, // PMARGIN=1
+    0x0001_0000, // PMARGIN=2
+    0x0001_8001, // MARGIN_READ=1 | PMARGIN=3
+    0x0000_001c, // TRCS | AT1 | AT0
+];
+
+/// Stage 12-C: 3 live `RESENSE_FPF_DATA` + analog sense-margin masks.
+pub const R12_FPF_MARGIN_COUNT: usize = 3;
+pub const R12_FPF_MARGIN_MASKS: [u32; R12_FPF_MARGIN_COUNT] = [
+    GA10X_DEBUGCTRL_RESENSE_FPF,              // 0x0000_1000
+    GA10X_DEBUGCTRL_RESENSE_FPF | 0x0001_8001, // 0x0001_9001
+    GA10X_DEBUGCTRL_RESENSE_FPF | 0x0000_001c, // 0x0000_101c
+];
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R12RegHit {
+    pub offset: u32,
+    pub value: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R12SelfTrigCase {
+    pub ran: bool,
+    pub mask: u32,
+    pub drain_polls: u32,
+    pub ctrl_after_dbg: u32,
+    pub dbg_after_write: u32,
+    pub saw_nonidle: bool,
+    pub timed_out: bool,
+    pub polls: u32,
+    pub state_mask: u32,
+    pub dbg_end: u32,
+    pub crc_end: u32,
+    pub kfuse_end: u32,
+    pub dsov_end: u32,
+    pub resense_end: u32,
+    pub opt_tpc0_end: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R12MarginCell {
+    pub ran: bool,
+    pub margin_mask: u32,
+    pub r0_rdata: u32,
+    pub r0_stale: bool,
+    pub r0_stalled: bool,
+    pub r0_ctrl: u32,
+    pub r126_rdata: u32,
+    pub r126_stale: bool,
+    pub r126_stalled: bool,
+    pub r126_ctrl: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R12Rd1SweepCorner {
+    pub rd1_val: u32,
+    pub rd1_rb: u32,
+    pub ran: bool,
+    pub stalled: bool,
+    pub recovered: bool,
+    pub recover_polls: u32,
+    pub cells: [R12MarginCell; R12_MARGIN_COUNT],
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct R12FpfGlitchCase {
+    pub ran: bool,
+    pub rd1_val: u32,
+    pub mask: u32,
+    pub ctrl_after_dbg: u32,
+    pub saw_nonidle: bool,
+    pub timed_out: bool,
+    pub polls: u32,
+    pub fpf_41b8: u32,
+    pub fpf_4138: u32,
+    pub fpf_41e0: u32,
+    pub flickered: bool,
+    pub dsov: u32,
+    pub resense: u32,
+    pub opt_tpc0: u32,
+    pub stat_tpc0: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Round12Outcome {
+    PreflightAborted,
+    CompletedNoUnlock,
+    CompletedWithUnrecoveredStall,
+    FpfFlickerDetected,
+    BreakthroughDetected,
+}
+
+impl Round12Outcome {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Round12Outcome::PreflightAborted => "PREFLIGHT_ABORTED",
+            Round12Outcome::CompletedNoUnlock => "COMPLETED_NO_UNLOCK",
+            Round12Outcome::CompletedWithUnrecoveredStall => "COMPLETED_WITH_UNRECOVERED_STALL",
+            Round12Outcome::FpfFlickerDetected => "FPF_FLICKER_DETECTED",
+            Round12Outcome::BreakthroughDetected => "BREAKTHROUGH_DETECTED",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Round12FinalReport {
+    pub outcome: Round12Outcome,
+    // Stage 12-0 Baseline & Read-Only Telemetry
+    pub boot0: u32,
+    pub plm_d0: u32,
+    pub plm_dc: u32,
+    pub plm_e0: u32,
+    pub plm_e4: u32,
+    pub plm_f8: u32,
+    pub plm_fc: u32,
+    pub plm_kfuse: u32,
+    pub plm_secmon: u32,
+    pub canary_1480_pre: u32,
+    pub ctrl_pre: u32,
+    pub wdata_pre: u32,
+    pub crc_pre: u32,
+    pub dsov_pre: u32,
+    pub resense_pre: u32,
+    pub opt_tpc0_pre: u32,
+    pub opt_tpc1_pre: u32,
+    pub stat_tpc0_pre: u32,
+    pub stat_tpc1_pre: u32,
+    pub opt_nvdec_pre: u32,
+    pub stat_nvdec_pre: u32,
+    pub kfuse_pre: u32,
+    pub fpf_41b8_pre: u32,
+    pub fpf_4138_pre: u32,
+    pub fpf_41e0_pre: u32,
+    // NV_PTRIM (100% read-only)
+    pub ptrim_anchors: [u32; R12_PTRIM_ANCHOR_COUNT],
+    pub ptrim_nonzero_valid: u32,
+    pub ptrim_plm_total: u32,
+    pub ptrim_plm_hits: [R12RegHit; R12_PTRIM_PLM_CAP],
+    pub ptrim_plm_len: usize,
+    // NV_PPRIV (100% read-only)
+    pub ppriv_master: [u32; R12_PPRIV_MASTER_COUNT],
+    pub ppriv_sys: [u32; R12_PPRIV_SYS_COUNT],
+    pub ppriv_trap_badf: u32,
+    pub ppriv_trap_zero: u32,
+    pub ppriv_trap_active: u32,
+    pub ppriv_trap_hits: [R12RegHit; R12_PPRIV_TRAP_CAP],
+    pub ppriv_trap_len: usize,
+    // RESHIFT & SECURITY_MONITOR (read-only + optional benign SCPM_EN toggle)
+    pub secmon_status: u32,
+    pub reshift_gpc_rail: u32,
+    pub reshift_gpc_cya: u32,
+    pub clamp_en_rst: u32,
+    pub scpm_ctrl_pre: u32,
+    pub scpm_mon: u32,
+    pub pod_ctrl: u32,
+    pub pod_mon: u32,
+    pub scpm_toggle_ran: bool,
+    pub scpm_after_clr: u32,
+    pub secmon_after_clr: u32,
+    pub scpm_restored: u32,
+    // Stage 12-A Standalone DEBUGCTRL Self-Trigger Matrix
+    pub stage_a_ran: bool,
+    pub stage_a_rd2_rb: u32,
+    pub stage_a_cases: [R12SelfTrigCase; R12_SELF_TRIG_COUNT],
+    // Stage 12-B Non-Stalling FUSETIME_RD1 x DEBUGCTRL Margin Matrix
+    pub stage_b_ran: bool,
+    pub stage_b_drain_polls: u32,
+    pub stage_b_rd2_rb: u32,
+    pub stage_b_corners: [R12Rd1SweepCorner; R12_RD1_CORNER_COUNT],
+    pub stage_b_unrecovered_stall: bool,
+    pub stage_b_any_bitflip: bool,
+    // Stage 12-C Live RESENSE_FPF_DATA under aggressive RD1 + margin
+    pub stage_c_ran: bool,
+    pub stage_c_cases: [R12FpfGlitchCase; R12_RD1_CORNER_COUNT * R12_FPF_MARGIN_COUNT],
+    pub stage_c_any_flicker: bool,
+    pub stage_c_stock_fpf_restored: bool,
+    pub stage_c_post_41b8: u32,
+    pub stage_c_post_4138: u32,
+    pub stage_c_post_41e0: u32,
+    // Stage 12-F Clean Restore & Handoff
+    pub restore_drain_polls: u32,
+    pub restore_ctrl: u32,
+    pub restore_rd1: u32,
+    pub restore_rd2: u32,
+    pub restore_dbg: u32,
+    pub restore_iff_sw: u32,
+    pub restore_priv2: u32,
+    pub restore_addr: u32,
+    pub restore_wdata: u32,
+    pub restore_dsov: u32,
+    pub restore_resense: u32,
+    pub restore_opt_tpc0: u32,
+    pub restore_opt_tpc1: u32,
+    pub restore_stat_tpc0: u32,
+    pub restore_stat_tpc1: u32,
+    pub restore_crc: u32,
+    pub restore_kfuse: u32,
+    pub restore_ok: bool,
+    pub post_feat_plm: u32,
+    pub post_ss0: u32,
+    pub post_ss1: u32,
+    pub post_quadro: u32,
+    pub post_readout0: u32,
+    pub post_handoff_ok: bool,
+}
+
+impl Default for Round12FinalReport {
+    fn default() -> Self {
+        Self {
+            outcome: Round12Outcome::PreflightAborted,
+            boot0: 0,
+            plm_d0: 0,
+            plm_dc: 0,
+            plm_e0: 0,
+            plm_e4: 0,
+            plm_f8: 0,
+            plm_fc: 0,
+            plm_kfuse: 0,
+            plm_secmon: 0,
+            canary_1480_pre: 0,
+            ctrl_pre: 0,
+            wdata_pre: 0,
+            crc_pre: 0,
+            dsov_pre: 0,
+            resense_pre: 0,
+            opt_tpc0_pre: 0,
+            opt_tpc1_pre: 0,
+            stat_tpc0_pre: 0,
+            stat_tpc1_pre: 0,
+            opt_nvdec_pre: 0,
+            stat_nvdec_pre: 0,
+            kfuse_pre: 0,
+            fpf_41b8_pre: 0,
+            fpf_4138_pre: 0,
+            fpf_41e0_pre: 0,
+            ptrim_anchors: [0; R12_PTRIM_ANCHOR_COUNT],
+            ptrim_nonzero_valid: 0,
+            ptrim_plm_total: 0,
+            ptrim_plm_hits: [R12RegHit::default(); R12_PTRIM_PLM_CAP],
+            ptrim_plm_len: 0,
+            ppriv_master: [0; R12_PPRIV_MASTER_COUNT],
+            ppriv_sys: [0; R12_PPRIV_SYS_COUNT],
+            ppriv_trap_badf: 0,
+            ppriv_trap_zero: 0,
+            ppriv_trap_active: 0,
+            ppriv_trap_hits: [R12RegHit::default(); R12_PPRIV_TRAP_CAP],
+            ppriv_trap_len: 0,
+            secmon_status: 0,
+            reshift_gpc_rail: 0,
+            reshift_gpc_cya: 0,
+            clamp_en_rst: 0,
+            scpm_ctrl_pre: 0,
+            scpm_mon: 0,
+            pod_ctrl: 0,
+            pod_mon: 0,
+            scpm_toggle_ran: false,
+            scpm_after_clr: 0,
+            secmon_after_clr: 0,
+            scpm_restored: 0,
+            stage_a_ran: false,
+            stage_a_rd2_rb: 0,
+            stage_a_cases: [R12SelfTrigCase::default(); R12_SELF_TRIG_COUNT],
+            stage_b_ran: false,
+            stage_b_drain_polls: 0,
+            stage_b_rd2_rb: 0,
+            stage_b_corners: [R12Rd1SweepCorner::default(); R12_RD1_CORNER_COUNT],
+            stage_b_unrecovered_stall: false,
+            stage_b_any_bitflip: false,
+            stage_c_ran: false,
+            stage_c_cases: [R12FpfGlitchCase::default();
+                R12_RD1_CORNER_COUNT * R12_FPF_MARGIN_COUNT],
+            stage_c_any_flicker: false,
+            stage_c_stock_fpf_restored: false,
+            stage_c_post_41b8: 0,
+            stage_c_post_4138: 0,
+            stage_c_post_41e0: 0,
+            restore_drain_polls: 0,
+            restore_ctrl: 0,
+            restore_rd1: 0,
+            restore_rd2: 0,
+            restore_dbg: 0,
+            restore_iff_sw: 0,
+            restore_priv2: 0,
+            restore_addr: 0,
+            restore_wdata: 0,
+            restore_dsov: 0,
+            restore_resense: 0,
+            restore_opt_tpc0: 0,
+            restore_opt_tpc1: 0,
+            restore_stat_tpc0: 0,
+            restore_stat_tpc1: 0,
+            restore_crc: 0,
+            restore_kfuse: 0,
+            restore_ok: false,
+            post_feat_plm: 0,
+            post_ss0: 0,
+            post_ss1: 0,
+            post_quadro: 0,
+            post_readout0: 0,
+            post_handoff_ok: false,
+        }
+    }
+}
+
+#[inline]
+fn r12_is_badf(v: u32) -> bool {
+    (v & 0xffff_0000) == 0xbadf_0000
+}
+
+#[inline]
+fn r12_is_plm_shaped(v: u32) -> bool {
+    !r12_is_badf(v)
+        && matches!(
+            v & 0xfff,
+            0xfff | 0xfcf | 0xf8f | 0xb8f | 0xb0f | 0xf0f | 0xf88
+        )
+}
+
+/// Issue one bounded `CMD_READ(row)` (strictly `CMD_READ=1` via
+/// `r11_issue_cmd_read`). Returns `(completed, rdata, final_ctrl)`.
+fn r12_timed_cmd_read(io: &mut impl CmpIo, row: u32) -> (bool, u32, u32) {
+    if !r11_issue_cmd_read(io, row) {
+        return (false, io.read32(ADA_FUSE_DATA), io.read32(ADA_FUSE_CTRL));
+    }
+    let mut final_ctrl = 0u32;
+    let mut done = false;
+    for poll in 0..R11_MAX_RD1_CORNER_POLLS {
+        let ctrl = io.read32(ADA_FUSE_CTRL);
+        final_ctrl = ctrl;
+        if bad(ctrl) {
+            break;
+        }
+        if poll >= 5 && r11_ctrl_is_idle(ctrl) {
+            done = true;
+            break;
+        }
+        io.delay_us(1);
+    }
+    if done {
+        io.write32(ADA_FUSE_CTRL, 0);
+    }
+    (done, io.read32(ADA_FUSE_DATA), final_ctrl)
+}
+
+fn r12_restore_and_verify_handoff(io: &mut impl CmpIo, r: &mut Round12FinalReport) {
+    if gate_open(io.read32(R11_PLM_E4)) {
+        io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+    }
+    if gate_open(io.read32(R11_PLM_E0)) {
+        io.write32(ADA_FUSE_DEBUGCTRL, 0);
+        io.write32(GA10X_FUSE_IFF_SW_FUSING, 0);
+        io.write32(ADA_FUSE_PRIV2INTFC, 0);
+    }
+    if gate_open(io.read32(R11_PLM_F8)) {
+        io.write32(ADA_FUSE_CTRL, 0);
+        let (_, drain_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+        r.restore_drain_polls = drain_polls;
+        io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+    }
+
+    r.restore_ctrl = io.read32(ADA_FUSE_CTRL);
+    r.restore_rd1 = io.read32(ADA_FUSE_FUSETIME_RD1);
+    r.restore_rd2 = io.read32(ADA_FUSE_FUSETIME_RD2);
+    r.restore_dbg = io.read32(ADA_FUSE_DEBUGCTRL);
+    r.restore_iff_sw = io.read32(GA10X_FUSE_IFF_SW_FUSING);
+    r.restore_priv2 = io.read32(ADA_FUSE_PRIV2INTFC);
+    r.restore_addr = io.read32(ADA_FUSE_ADDR);
+    r.restore_wdata = io.read32(ADA_FUSE_WDATA);
+    r.restore_dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.restore_resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.restore_opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.restore_opt_tpc1 = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.restore_stat_tpc0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.restore_stat_tpc1 = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.restore_crc = io.read32(ADA_FUSE_CRC_STATUS);
+    r.restore_kfuse = io.read32(R11_KFUSE_KEYSET_STATUS);
+    r.restore_ok = r11_ctrl_is_idle(r.restore_ctrl)
+        && r.restore_rd1 == GA10X_FUSETIME_RD1_STOCK
+        && r.restore_rd2 == GA10X_FUSETIME_RD2_STOCK
+        && r.restore_dbg == 0
+        && r.restore_iff_sw == 0
+        && r.restore_priv2 == 0
+        && r.restore_addr == SWIFF_STOCK_LAST
+        && r.restore_wdata == 0;
+
+    // Preserve 2x Tensor (SS0/SS1) + Quadro A6000 (0x823808) cleanly for Windows.
+    let feat_plm = io.read32(SWIFF_FEAT_PLM);
+    if gate_open(feat_plm) {
+        if io.read32(SWIFF_FEAT_SS0) != SS0_FULL {
+            io.write32(SWIFF_FEAT_SS0, SS0_FULL);
+        }
+        if io.read32(SWIFF_FEAT_SS1) != SS1_FULL {
+            io.write32(SWIFF_FEAT_SS1, SS1_FULL);
+        }
+        if io.read32(GA10X_FEAT_OVR_QUADRO) != GA10X_QUADRO_UNLOCK_TEST {
+            io.write32(GA10X_FEAT_OVR_QUADRO, GA10X_QUADRO_UNLOCK_TEST);
+        }
+    }
+    r.post_feat_plm = io.read32(SWIFF_FEAT_PLM);
+    r.post_ss0 = io.read32(SWIFF_FEAT_SS0);
+    r.post_ss1 = io.read32(SWIFF_FEAT_SS1);
+    r.post_quadro = io.read32(GA10X_FEAT_OVR_QUADRO);
+    r.post_readout0 = io.read32(GA10X_FEAT_READOUT_0);
+    r.post_handoff_ok = r.post_ss0 == SS0_FULL
+        && r.post_ss1 == SS1_FULL
+        && r.post_quadro == GA10X_QUADRO_UNLOCK_TEST
+        && (r.post_readout0 & 0x33f) == 0x300;
+}
+
+/// Run Round 12 GA102 `TEST-R12-FINAL` (Stages 12-0 through 12-F).
+/// Pure `no_std`, zero-allocation, zero-OTP, zero-PTRIM-write, zero-PPRIV-write.
+pub fn run_round12_final(io: &mut impl CmpIo) -> Round12FinalReport {
+    let mut r = Round12FinalReport::default();
+
+    // ---- Stage 12-0: Baseline & 100% Read-Only Telemetry ------------------
+    r.boot0 = io.read32(0);
+    r.plm_d0 = io.read32(R11_PLM_D0);
+    r.plm_dc = io.read32(R11_PLM_DC);
+    r.plm_e0 = io.read32(R11_PLM_E0);
+    r.plm_e4 = io.read32(R11_PLM_E4);
+    r.plm_f8 = io.read32(R11_PLM_F8);
+    r.plm_fc = io.read32(R11_PLM_FC);
+    r.plm_kfuse = io.read32(R12_PLM_KFUSE);
+    r.plm_secmon = io.read32(R12_PLM_SECMON);
+    r.canary_1480_pre = io.read32(SWIFF_CANARY_REG);
+    r.ctrl_pre = io.read32(ADA_FUSE_CTRL);
+    r.wdata_pre = io.read32(ADA_FUSE_WDATA);
+    r.crc_pre = io.read32(ADA_FUSE_CRC_STATUS);
+    r.dsov_pre = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+    r.resense_pre = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+    r.opt_tpc0_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+    r.opt_tpc1_pre = io.read32(ADA_TPC_OPT_DISABLE_BASE + 4);
+    r.stat_tpc0_pre = io.read32(ADA_TPC_STATUS_OPT_BASE);
+    r.stat_tpc1_pre = io.read32(ADA_TPC_STATUS_OPT_BASE + 4);
+    r.opt_nvdec_pre = io.read32(R11_OPT_NVDEC_DISABLE);
+    r.stat_nvdec_pre = io.read32(R11_STATUS_OPT_NVDEC);
+    r.kfuse_pre = io.read32(R11_KFUSE_KEYSET_STATUS);
+    r.fpf_41b8_pre = io.read32(R12_FPF_CANARY_41B8);
+    r.fpf_4138_pre = io.read32(R12_FPF_CANARY_4138);
+    r.fpf_41e0_pre = io.read32(R12_FPF_CANARY_41E0);
+
+    // 100% read-only NV_PTRIM (0x137000..=0x137ffc) anchors + PLM-shaped sweep
+    for (i, &off) in R12_PTRIM_ANCHORS.iter().enumerate() {
+        r.ptrim_anchors[i] = io.read32(off);
+    }
+    let mut off = R12_PTRIM_BASE;
+    while off <= R12_PTRIM_END {
+        let v = io.read32(off);
+        if !r12_is_badf(v) && v != 0 {
+            r.ptrim_nonzero_valid += 1;
+        }
+        if r12_is_plm_shaped(v) {
+            r.ptrim_plm_total += 1;
+            if r.ptrim_plm_len < R12_PTRIM_PLM_CAP {
+                r.ptrim_plm_hits[r.ptrim_plm_len] = R12RegHit { offset: off, value: v };
+                r.ptrim_plm_len += 1;
+            }
+        }
+        off += 4;
+    }
+
+    // 100% read-only NV_PPRIV_MASTER & SYS_PRI_DECODE_TRAP capture
+    for (i, &reg) in R12_PPRIV_MASTER_REGS.iter().enumerate() {
+        r.ppriv_master[i] = io.read32(reg);
+    }
+    for (i, &reg) in R12_PPRIV_SYS_REGS.iter().enumerate() {
+        r.ppriv_sys[i] = io.read32(reg);
+    }
+    let mut toff = R12_PPRIV_TRAP_BASE;
+    while toff <= R12_PPRIV_TRAP_END {
+        let v = io.read32(toff);
+        if r12_is_badf(v) {
+            r.ppriv_trap_badf += 1;
+        } else if v == 0 {
+            r.ppriv_trap_zero += 1;
+        } else {
+            r.ppriv_trap_active += 1;
+            if r.ppriv_trap_len < R12_PPRIV_TRAP_CAP {
+                r.ppriv_trap_hits[r.ppriv_trap_len] = R12RegHit { offset: toff, value: v };
+                r.ppriv_trap_len += 1;
+            }
+        }
+        toff += 4;
+    }
+
+    // 100% read-only RESHIFT & SECURITY_MONITOR capture
+    r.secmon_status = io.read32(R12_SECMON_STATUS);
+    r.reshift_gpc_rail = io.read32(R12_RESHIFT_GPC_RAIL);
+    r.reshift_gpc_cya = io.read32(R12_RESHIFT_GPC_CYA);
+    r.clamp_en_rst = io.read32(R12_CLAMP_EN_RST);
+    r.scpm_ctrl_pre = io.read32(R11_SCPM_CTRL);
+    r.scpm_mon = io.read32(R12_SCPM_MON);
+    r.pod_ctrl = io.read32(R12_POD_CTRL);
+    r.pod_mon = io.read32(R12_POD_MON);
+
+    let is_ga10x = tpc_die_layout(r.boot0)
+        .map(|l| l.bank == TpcBankKind::Ga10x)
+        .unwrap_or(false);
+    let plms_open = gate_open(r.plm_d0)
+        && gate_open(r.plm_dc)
+        && gate_open(r.plm_e0)
+        && gate_open(r.plm_e4)
+        && gate_open(r.plm_f8)
+        && gate_open(r.plm_fc);
+    if !is_ga10x || !plms_open || !r11_ctrl_is_idle(r.ctrl_pre) || r.wdata_pre != 0 {
+        r.outcome = Round12Outcome::PreflightAborted;
+        r12_restore_and_verify_handoff(io, &mut r);
+        return r;
+    }
+
+    // Optional benign SCPM_EN toggle-and-immediate-restore ONLY if PLM 0x823b1c
+    // is open, bit 31 (FAULT_OVERRIDE_VALUE) is 0, and bit 0 (SCPM_EN) is 1.
+    if gate_open(r.plm_secmon)
+        && !bad(r.scpm_ctrl_pre)
+        && (r.scpm_ctrl_pre & (1u32 << 31)) == 0
+        && (r.scpm_ctrl_pre & 1) == 1
+    {
+        r.scpm_toggle_ran = true;
+        let safe_clr = (r.scpm_ctrl_pre & !1u32) & !(1u32 << 31);
+        let safe_restore = r.scpm_ctrl_pre & !(1u32 << 31);
+        io.write32(R11_SCPM_CTRL, safe_clr);
+        r.scpm_after_clr = io.read32(R11_SCPM_CTRL);
+        r.secmon_after_clr = io.read32(R12_SECMON_STATUS);
+        io.write32(R11_SCPM_CTRL, safe_restore);
+        r.scpm_restored = io.read32(R11_SCPM_CTRL);
+    }
+
+    // ---- Stage 12-A: Standalone DEBUGCTRL Self-Trigger Matrix (RD2=0x2000) -
+    io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+    io.write32(ADA_FUSE_FUSETIME_RD2, R11_STRETCH_RD2);
+    r.stage_a_rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+    if r.stage_a_rd2_rb == R11_STRETCH_RD2 {
+        r.stage_a_ran = true;
+        for (idx, &mask) in R12_SELF_TRIG_MASKS.iter().enumerate() {
+            let mut c = R12SelfTrigCase {
+                mask,
+                ..R12SelfTrigCase::default()
+            };
+            let (drained, d_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+            c.drain_polls = d_polls;
+            if !drained || io.read32(ADA_FUSE_WDATA) != 0 {
+                r.stage_a_cases[idx] = c;
+                break;
+            }
+            c.ran = true;
+            io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+            // Write DEBUGCTRL standalone WITHOUT issuing CMD_SENSE_CTRL!
+            io.write32(ADA_FUSE_DEBUGCTRL, mask);
+            let ctrl0 = io.read32(ADA_FUSE_CTRL);
+            c.ctrl_after_dbg = ctrl0;
+            c.dbg_after_write = io.read32(ADA_FUSE_DEBUGCTRL);
+            if !bad(ctrl0) {
+                c.state_mask |= 1u32 << (r11_ctrl_state(ctrl0) & 0x1f);
+                if !r11_ctrl_is_idle(ctrl0) || (ctrl0 & (1u32 << 30)) == 0 {
+                    c.saw_nonidle = true;
+                }
+            }
+            let mut idle_streak = 0u32;
+            let mut done = false;
+            for poll in 0..R11_MAX_SENSE_POLLS {
+                let ctrl = io.read32(ADA_FUSE_CTRL);
+                c.polls = poll + 1;
+                if bad(ctrl) {
+                    break;
+                }
+                c.state_mask |= 1u32 << (r11_ctrl_state(ctrl) & 0x1f);
+                let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                if !idle {
+                    c.saw_nonidle = true;
+                    idle_streak = 0;
+                } else {
+                    idle_streak += 1;
+                }
+                // Stop quickly (64 polls) if standalone write stayed IDLE;
+                // otherwise wait for full completion (16 consecutive IDLE polls).
+                if (!c.saw_nonidle && poll >= 63) || (c.saw_nonidle && idle_streak >= 16) {
+                    done = true;
+                    break;
+                }
+            }
+            c.timed_out = !done;
+            c.dbg_end = io.read32(ADA_FUSE_DEBUGCTRL);
+            c.crc_end = io.read32(ADA_FUSE_CRC_STATUS);
+            c.kfuse_end = io.read32(R11_KFUSE_KEYSET_STATUS);
+            c.dsov_end = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+            c.resense_end = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+            c.opt_tpc0_end = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+            io.write32(ADA_FUSE_DEBUGCTRL, 0);
+            io.write32(ADA_FUSE_CTRL, 0);
+            io.write32(ADA_FUSE_ADDR, SWIFF_STOCK_LAST);
+            r.stage_a_cases[idx] = c;
+        }
+    }
+
+    // ---- Stage 12-B: Non-Stalling FUSETIME_RD1 (TSUR_MAX=1) x Margin ------
+    io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+    io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+    io.write32(ADA_FUSE_DEBUGCTRL, 0);
+    r.stage_b_rd2_rb = io.read32(ADA_FUSE_FUSETIME_RD2);
+    let (b_drained, b_drain_polls) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+    r.stage_b_drain_polls = b_drain_polls;
+    if r.stage_b_rd2_rb == GA10X_FUSETIME_RD2_STOCK && b_drained {
+        r.stage_b_ran = true;
+        // Pre-seed FUSERDATA with stock Row 0x126 so Row 0x000 stale reads are unambiguous.
+        let _ = r12_timed_cmd_read(io, 0x126);
+        for (c_idx, &rd1_val) in R12_RD1_CORNERS.iter().enumerate() {
+            let mut corner = R12Rd1SweepCorner {
+                rd1_val,
+                ..R12Rd1SweepCorner::default()
+            };
+            if r.stage_b_unrecovered_stall {
+                r.stage_b_corners[c_idx] = corner;
+                continue;
+            }
+            corner.ran = true;
+            io.write32(ADA_FUSE_FUSETIME_RD1, rd1_val);
+            corner.rd1_rb = io.read32(ADA_FUSE_FUSETIME_RD1);
+            for (m_idx, &mmask) in R12_MARGIN_MASKS.iter().enumerate() {
+                let mut cell = R12MarginCell {
+                    ran: true,
+                    margin_mask: mmask,
+                    ..R12MarginCell::default()
+                };
+                io.write32(ADA_FUSE_DEBUGCTRL, mmask);
+
+                // Read Row 0x000 (want 0x09aabd17)
+                let pre_r0 = io.read32(ADA_FUSE_DATA);
+                let (ok0, d0, ctrl0) = r12_timed_cmd_read(io, 0x000);
+                cell.r0_rdata = d0;
+                cell.r0_ctrl = ctrl0;
+                cell.r0_stalled = !ok0;
+                if ok0 {
+                    cell.r0_stale = d0 != R11_ROW0_WANT && d0 == pre_r0;
+                    if d0 != R11_ROW0_WANT && !cell.r0_stale {
+                        r.stage_b_any_bitflip = true;
+                    }
+                } else {
+                    corner.stalled = true;
+                    io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+                    io.write32(ADA_FUSE_DEBUGCTRL, 0);
+                    io.write32(ADA_FUSE_CTRL, 0);
+                    let (rec, rp) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+                    corner.recovered = rec;
+                    corner.recover_polls = rp;
+                    if !rec {
+                        r.stage_b_unrecovered_stall = true;
+                    }
+                    corner.cells[m_idx] = cell;
+                    break;
+                }
+
+                // Read Row 0x126 (want 0x010002c1)
+                let pre_r126 = io.read32(ADA_FUSE_DATA);
+                let (ok126, d126, ctrl126) = r12_timed_cmd_read(io, 0x126);
+                cell.r126_rdata = d126;
+                cell.r126_ctrl = ctrl126;
+                cell.r126_stalled = !ok126;
+                if ok126 {
+                    cell.r126_stale = d126 != R11_ROW126_WANT && d126 == pre_r126;
+                    if d126 != R11_ROW126_WANT && !cell.r126_stale {
+                        r.stage_b_any_bitflip = true;
+                    }
+                } else {
+                    corner.stalled = true;
+                    io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+                    io.write32(ADA_FUSE_DEBUGCTRL, 0);
+                    io.write32(ADA_FUSE_CTRL, 0);
+                    let (rec, rp) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+                    corner.recovered = rec;
+                    corner.recover_polls = rp;
+                    if !rec {
+                        r.stage_b_unrecovered_stall = true;
+                    }
+                    corner.cells[m_idx] = cell;
+                    break;
+                }
+
+                corner.cells[m_idx] = cell;
+            }
+            io.write32(ADA_FUSE_DEBUGCTRL, 0);
+            io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+            r.stage_b_corners[c_idx] = corner;
+        }
+    }
+
+    // ---- Stage 12-C: Live RESENSE_FPF_DATA under non-stalling RD1 + margin -
+    if r.stage_b_ran && !r.stage_b_unrecovered_stall {
+        r.stage_c_ran = true;
+        let mut out_idx = 0usize;
+        for (c_idx, &rd1_val) in R12_RD1_CORNERS.iter().enumerate() {
+            let corner_ok = r.stage_b_corners[c_idx].ran && !r.stage_b_corners[c_idx].stalled;
+            for &fmask in &R12_FPF_MARGIN_MASKS {
+                let mut gc = R12FpfGlitchCase {
+                    rd1_val,
+                    mask: fmask,
+                    ..R12FpfGlitchCase::default()
+                };
+                if corner_ok && !r.stage_b_unrecovered_stall {
+                    let (drained, _) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+                    if drained && io.read32(ADA_FUSE_WDATA) == 0 {
+                        gc.ran = true;
+                        io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+                        io.write32(ADA_FUSE_FUSETIME_RD1, rd1_val);
+                        io.write32(ADA_FUSE_DEBUGCTRL, fmask);
+                        let ctrl0 = io.read32(ADA_FUSE_CTRL);
+                        gc.ctrl_after_dbg = ctrl0;
+                        if !bad(ctrl0)
+                            && (!r11_ctrl_is_idle(ctrl0) || (ctrl0 & (1u32 << 30)) == 0)
+                        {
+                            gc.saw_nonidle = true;
+                        }
+                        let mut idle_streak = 0u32;
+                        let mut done = false;
+                        for poll in 0..R11_MAX_SENSE_POLLS {
+                            let ctrl = io.read32(ADA_FUSE_CTRL);
+                            gc.polls = poll + 1;
+                            if bad(ctrl) {
+                                break;
+                            }
+                            let idle = r11_ctrl_is_idle(ctrl) && (ctrl & (1u32 << 30)) != 0;
+                            if !idle {
+                                gc.saw_nonidle = true;
+                                idle_streak = 0;
+                            } else {
+                                idle_streak += 1;
+                            }
+                            if (gc.saw_nonidle && idle_streak >= 16)
+                                || (poll >= 32 && idle_streak >= 16)
+                            {
+                                done = true;
+                                break;
+                            }
+                        }
+                        gc.timed_out = !done;
+                        io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+                        io.write32(ADA_FUSE_DEBUGCTRL, 0);
+                        io.write32(ADA_FUSE_CTRL, 0);
+                        if !done {
+                            let (rec, _) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+                            if !rec {
+                                r.stage_b_unrecovered_stall = true;
+                            }
+                        }
+                        gc.fpf_41b8 = io.read32(R12_FPF_CANARY_41B8);
+                        gc.fpf_4138 = io.read32(R12_FPF_CANARY_4138);
+                        gc.fpf_41e0 = io.read32(R12_FPF_CANARY_41E0);
+                        gc.flickered = gc.fpf_41b8 != r.fpf_41b8_pre
+                            || gc.fpf_4138 != r.fpf_4138_pre
+                            || gc.fpf_41e0 != r.fpf_41e0_pre;
+                        if gc.flickered {
+                            r.stage_c_any_flicker = true;
+                        }
+                        gc.dsov = io.read32(ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS);
+                        gc.resense = io.read32(ADA_FUSE_OPT_SECURE_RESENSE_DISABLE);
+                        gc.opt_tpc0 = io.read32(ADA_TPC_OPT_DISABLE_BASE);
+                        gc.stat_tpc0 = io.read32(ADA_TPC_STATUS_OPT_BASE);
+                    }
+                }
+                r.stage_c_cases[out_idx] = gc;
+                out_idx += 1;
+            }
+        }
+        // If any FPF canary flickered, run one clean stock RESENSE_FPF_DATA pass
+        // before handoff so FPF shadow registers return to clean hardware values.
+        if r.stage_c_any_flicker && !r.stage_b_unrecovered_stall {
+            io.write32(ADA_FUSE_FUSETIME_RD1, GA10X_FUSETIME_RD1_STOCK);
+            io.write32(ADA_FUSE_FUSETIME_RD2, GA10X_FUSETIME_RD2_STOCK);
+            let (drained, _) = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+            if drained && io.read32(ADA_FUSE_WDATA) == 0 {
+                io.write32(ADA_FUSE_DEBUGCTRL, GA10X_DEBUGCTRL_RESENSE_FPF);
+                let _ = r11_drain_to_idle(io, R11_MAX_DRAIN_POLLS);
+                io.write32(ADA_FUSE_DEBUGCTRL, 0);
+                io.write32(ADA_FUSE_CTRL, 0);
+                r.stage_c_stock_fpf_restored = true;
+            }
+        }
+        r.stage_c_post_41b8 = io.read32(R12_FPF_CANARY_41B8);
+        r.stage_c_post_4138 = io.read32(R12_FPF_CANARY_4138);
+        r.stage_c_post_41e0 = io.read32(R12_FPF_CANARY_41E0);
+    }
+
+    // ---- Stage 12-F: Clean Restore & Handoff ------------------------------
+    r12_restore_and_verify_handoff(io, &mut r);
+
+    // Strictly gate every breakthrough predicate on stage execution / restore_ok.
+    let any_breakthrough = r.stage_a_cases.iter().any(|c| {
+        c.ran && (c.dsov_end == 0 || c.resense_end == 0 || c.opt_tpc0_end == 0)
+    }) || r.stage_c_cases.iter().any(|c| {
+        c.ran && (c.dsov == 0 || c.resense == 0 || c.opt_tpc0 == 0 || c.stat_tpc0 == 0)
+    }) || (r.restore_ok
+        && (r.restore_dsov == 0
+            || r.restore_resense == 0
+            || r.restore_opt_tpc0 == 0
+            || r.restore_stat_tpc0 == 0));
+
+    r.outcome = if any_breakthrough {
+        Round12Outcome::BreakthroughDetected
+    } else if r.stage_c_any_flicker {
+        Round12Outcome::FpfFlickerDetected
+    } else if r.stage_b_unrecovered_stall {
+        Round12Outcome::CompletedWithUnrecoveredStall
+    } else {
+        Round12Outcome::CompletedNoUnlock
+    };
+    r
 }

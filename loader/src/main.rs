@@ -734,6 +734,57 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
     // reads the resense-gate probe back. Mutually exclusive with the legacy
     // reverse probe and with the CMP 40HX fuse-shadow stage.
     let tpc_edit_plan = {
+        let ga10x_dbg_marker = config::probe("\\tx-ga10x-dbgprobe.txt");
+        let ga10x_priv2_marker = config::probe("\\tx-ga10x-priv2-probe.txt");
+        let ga10x_ro_marker = config::probe("\\tx-ga10x-ro-probe.txt");
+        let ga10x_toctou_marker = config::probe("\\tx-ga10x-toctou-probe.txt");
+        let ga10x_p2t_marker = config::probe("\\tx-ga10x-p2t-probe.txt");
+        let ga10x_midcmd_marker = config::probe("\\tx-ga10x-midcmd-probe.txt");
+        let ga10x_r21_marker = config::probe("\\tx-ga10x-r21-probe.txt");
+        let ga10x_r22_marker = config::probe("\\tx-ga10x-r22-recon.txt");
+        let ga10x_r23_marker = config::probe("\\tx-ga10x-r23-vrmwr.txt");
+        let ga10x_reshift_marker = config::probe("\\tx-ga10x-reshift-probe.txt");
+        let ga10x_r23_vrmwr = ga10x_r23_marker;
+        let ga10x_r22_recon = ga10x_r22_marker && !ga10x_r23_vrmwr;
+        let ga10x_r21_probe = ga10x_r21_marker && !ga10x_r23_vrmwr && !ga10x_r22_recon;
+        let ga10x_midcmd_probe =
+            ga10x_midcmd_marker && !ga10x_r23_vrmwr && !ga10x_r22_recon && !ga10x_r21_probe;
+        let ga10x_p2t_probe = ga10x_p2t_marker
+            && !ga10x_r23_vrmwr
+            && !ga10x_r22_recon
+            && !ga10x_r21_probe
+            && !ga10x_midcmd_probe;
+        let ga10x_toctou_probe =
+            ga10x_toctou_marker
+                && !ga10x_r23_vrmwr
+                && !ga10x_r22_recon
+                && !ga10x_r21_probe
+                && !ga10x_midcmd_probe
+                && !ga10x_p2t_probe;
+        let ga10x_priv2_probe = ga10x_priv2_marker
+            && !ga10x_r23_vrmwr
+            && !ga10x_r22_recon
+            && !ga10x_r21_probe
+            && !ga10x_midcmd_probe
+            && !ga10x_p2t_probe
+            && !ga10x_toctou_probe;
+        let ga10x_ro_probe = ga10x_ro_marker
+            && !ga10x_r23_vrmwr
+            && !ga10x_r22_recon
+            && !ga10x_r21_probe
+            && !ga10x_midcmd_probe
+            && !ga10x_p2t_probe
+            && !ga10x_toctou_probe
+            && !ga10x_priv2_probe;
+        let ga10x_dbg_probe = (ga10x_dbg_marker || ga10x_ro_probe)
+            && !ga10x_r23_vrmwr
+            && !ga10x_r22_recon
+            && !ga10x_r21_probe
+            && !ga10x_midcmd_probe
+            && !ga10x_p2t_probe
+            && !ga10x_toctou_probe
+            && !ga10x_priv2_probe;
+        let ga10x_reshift_probe = ga10x_dbg_probe && (ga10x_reshift_marker || ga10x_ro_probe);
         let unlock = config::tpc_unlock_bytes();
         let lock = config::tpc_lock_bytes();
         let gpc_unlock = config::gpc_unlock_bytes();
@@ -743,7 +794,19 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
                 info!("TPC-EDIT: REFUSED - a TPC/GPC/ring marker is present but unreadable; zero writes, card skipped");
                 return CardOutcome::NotAttempted;
             }
-            (Ok(None), Ok(None), Ok(None), Ok(None)) => None,
+            (Ok(None), Ok(None), Ok(None), Ok(None))
+                if !ga10x_dbg_marker
+                    && !ga10x_priv2_marker
+                    && !ga10x_ro_marker
+                    && !ga10x_toctou_marker
+                    && !ga10x_p2t_marker
+                    && !ga10x_midcmd_marker
+                    && !ga10x_r21_marker
+                    && !ga10x_r22_marker
+                    && !ga10x_r23_marker =>
+            {
+                None
+            }
             (Ok(unlock), Ok(lock), Ok(gpc_unlock), Ok(ring_enum)) => {
                 let cfg = match cmp_fuse_core::parse_tpc_edit_config_with_gpc_ring(
                     unlock.as_deref(),
@@ -802,7 +865,148 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
                     cfg.ring_enum.commands[2],
                     cfg.ring_enum.commands[3]
                 );
-                Some(cmp_fuse_core::TpcEditOptions { config: cfg })
+                let ga10x_sense_probe = config::probe("\\tx-ga10x-sense-probe.txt");
+                if ga10x_sense_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-SENSE-PROBE ARMED (\\tx-ga10x-sense-probe.txt) - will run read-class controller probe + CMD_SENSE_CTRL (FUSE_CTRL=3) on GA102 even if 0x821058=1 (FUSE_WDATA=0, no CMD_WRITE)"
+                    );
+                }
+                if ga10x_dbg_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-DBGPROBE path active (dbg_marker={}, ro_marker={}) - host bit-0 write/readback/restore of 0x820148 and 0x820e20; NO TPC target writes, NO sense, NO FUSE_WDATA/FUSE_CTRL; reshift_requested={}",
+                        ga10x_dbg_marker,
+                        ga10x_ro_probe,
+                        ga10x_reshift_probe
+                    );
+                    if ga10x_ro_probe {
+                        info!(
+                            "TPC-EDIT: GA10X-RO-PROBE ARMED (\\tx-ga10x-ro-probe.txt) - read-only RIR/RWL latch, rows 0..7, rows 0x240/0x2ff, full 0x300..0x3ff CMD_READ scan, TRCS/AT masks + FUSETESTRDATA, margin row0; then bounded RESHIFT trigger; NO TPC target, FUSE_WDATA, non-READ FUSE_CTRL, or OTP write"
+                        );
+                    }
+                    if ga10x_reshift_probe {
+                        info!(
+                            "TPC-EDIT: GA10X-RESHIFT-PROBE ARMED (\\tx-ga10x-reshift-probe.txt or RO marker) - will try CYA.SW_TRIGGER + RESHIFT_GPC_RAIL.TRIGGER with bounded status poll and restore"
+                        );
+                    }
+                } else if ga10x_reshift_marker && !ga10x_priv2_probe && !ga10x_ro_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-RESHIFT-PROBE ignored because \\tx-ga10x-dbgprobe.txt is absent"
+                    );
+                }
+                if ga10x_priv2_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-PRIV2-PROBE ARMED (\\tx-ga10x-priv2-probe.txt) - PRIV2INTFC=0x2/0x3 with bounded FUSECTRL polling, then DEBUGCTRL SKIP_RECORDS/margin+skip; reversible 0x820314/0x820434/0x82048c write-0 tests; NO TPC target, FUSE_WDATA, FUSE_CTRL command, or OTP write; requires the all-gates payload state"
+                    );
+                    if ga10x_dbg_marker {
+                        info!(
+                            "TPC-EDIT: GA10X-DBGPROBE/RESHIFT ignored because \\tx-ga10x-priv2-probe.txt takes precedence"
+                        );
+                    }
+                }
+                if ga10x_toctou_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-TOCTOU-PROBE ARMED (\\tx-ga10x-toctou-probe.txt) - forces a DEBUGCTRL=0x7880 resense with stretched FUSETIME_RD2 and writes OPT_TPC_GPC0/1 during the busy window (modes 0..8); VOLATILE, no OTP/FUSE_WDATA/CMD_WRITE; all controls restored, target OPT writes are the exploit attempt and are not unwound"
+                    );
+                    if ga10x_priv2_marker || ga10x_dbg_marker || ga10x_ro_marker || ga10x_reshift_marker {
+                        info!(
+                            "TPC-EDIT: other GA10X probe markers ignored because \\tx-ga10x-toctou-probe.txt takes precedence"
+                        );
+                    }
+                }
+                if ga10x_p2t_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-P2T-PROBE ARMED (\\tx-ga10x-p2t-probe.txt) - PRIV2INTFC pulse then immediate OPT_TPC_GPC0/1 write, idle (pulses 1/2/3), EN_SW_OVERRIDE=0 variants, and mid-resense variants; VOLATILE, no OTP/FUSE_WDATA/CMD_WRITE; controls restored, target OPT writes are the exploit attempt"
+                    );
+                    if ga10x_priv2_marker || ga10x_dbg_marker || ga10x_ro_marker || ga10x_reshift_marker || ga10x_toctou_marker {
+                        info!(
+                            "TPC-EDIT: other GA10X probe markers ignored because \\tx-ga10x-p2t-probe.txt takes precedence"
+                        );
+                    }
+                }
+                if ga10x_midcmd_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-MIDCMD-PROBE ARMED (\\tx-ga10x-midcmd-probe.txt) - during a 0x7880 self-triggered resense inject CMD_READ(1)/CMD_SENSE_CTRL(3) or FUSEWDATA staging only at first non-idle or state 7; VOLATILE, no OTP/CMD_WRITE/SPI/power-rail; controls restored"
+                    );
+                    if ga10x_priv2_marker
+                        || ga10x_dbg_marker
+                        || ga10x_ro_marker
+                        || ga10x_reshift_marker
+                        || ga10x_toctou_marker
+                        || ga10x_p2t_marker
+                    {
+                        info!(
+                            "TPC-EDIT: other GA10X probe markers ignored because \\tx-ga10x-midcmd-probe.txt takes precedence"
+                        );
+                    }
+                }
+                if ga10x_r21_probe {
+                    info!(
+                        "TPC-EDIT: GA10X-R21-PROBE ARMED (\\tx-ga10x-r21-probe.txt) - volatile closure Steps A..E (DEBUGCTRL undoc walk, unaliased OPT_IST + DISABLE_EXTEND, RESENSE+CMD_SENSE_CTRL with SKIP_RECORDS=0, Row 0x127 margin + state-7 CMD_READ retry, SCPM bit0) then durable USB log commit + Step F CLAMP_EN_RESET_CONTROL(0x825810) 1->0->1; ZERO CMD_WRITE/FUSEWDATA/POD/OTP"
+                    );
+                    if ga10x_priv2_marker
+                        || ga10x_dbg_marker
+                        || ga10x_ro_marker
+                        || ga10x_reshift_marker
+                        || ga10x_toctou_marker
+                        || ga10x_p2t_marker
+                        || ga10x_midcmd_marker
+                    {
+                        info!(
+                            "TPC-EDIT: other GA10X probe markers ignored because \\tx-ga10x-r21-probe.txt takes precedence"
+                        );
+                    }
+                }
+                if ga10x_r22_recon {
+                    info!(
+                        "TPC-EDIT: GA10X-R22-RECON ARMED (\\tx-ga10x-r22-recon.txt) - strictly read-only recon: 12 fuse-clock shadows, NV_PJTAG (0xC800..0xC84C), NV_PGC6_SCI (0x118400/118F00), PMGR_I2C2 (0xD7A8/0xD040..54) zero-VRM-write PMBus telemetry scan, NV_THERM_VID, and AMD FCH EGPIO95/EGPIO26 readback; ZERO VRM/fuse/FCH/OTP writes"
+                    );
+                    if ga10x_priv2_marker
+                        || ga10x_dbg_marker
+                        || ga10x_ro_marker
+                        || ga10x_reshift_marker
+                        || ga10x_toctou_marker
+                        || ga10x_p2t_marker
+                        || ga10x_midcmd_marker
+                        || ga10x_r21_marker
+                    {
+                        info!(
+                            "TPC-EDIT: other GA10X probe markers ignored because \\tx-ga10x-r22-recon.txt takes precedence"
+                        );
+                    }
+                }
+                if ga10x_r23_vrmwr {
+                    info!(
+                        "TPC-EDIT: GA10X-R23-VRMWR ARMED (\\tx-ga10x-r23-vrmwr.txt) - zero-voltage-change PMBus writability test: writes VOUT_COMMAND(0x21) -2 LSB on 0x25(NVVDD) and 0x27(MSVDD) ONLY while MFR_VR_CONFIG1(0xE1) bit4==0 (PWM-VID mode), verifies readback + live READ_VOUT unchanged, restores 0x21; NEVER writes 0x26/0x04/0xE1/0xBB/EEPROM"
+                    );
+                    if ga10x_priv2_marker
+                        || ga10x_dbg_marker
+                        || ga10x_ro_marker
+                        || ga10x_reshift_marker
+                        || ga10x_toctou_marker
+                        || ga10x_p2t_marker
+                        || ga10x_midcmd_marker
+                        || ga10x_r21_marker
+                        || ga10x_r22_marker
+                    {
+                        info!(
+                            "TPC-EDIT: other GA10X probe markers ignored because \\tx-ga10x-r23-vrmwr.txt takes precedence"
+                        );
+                    }
+                }
+                Some(cmp_fuse_core::TpcEditOptions {
+                    config: cfg,
+                    ga10x_sense_probe,
+                    ga10x_dbg_probe,
+                    ga10x_reshift_probe,
+                    ga10x_priv2_probe,
+                    ga10x_ro_probe,
+                    ga10x_toctou_probe,
+                    ga10x_p2t_probe,
+                    ga10x_midcmd_probe,
+                    ga10x_r21_probe,
+                    ga10x_r22_recon,
+                    ga10x_r23_vrmwr,
+                })
             }
         }
     };
@@ -828,6 +1032,104 @@ fn tx_one_card(g: &pci::FoundGpu) -> CardOutcome {
         }
         info!(
             "WDATA-PROBE: ARMED for 10de:{:04x} (Turing digital-only preflight: Row-0/1 re-sense -> OPT_SECURE_FUSE_WDATA_WR_SECURE 0x2148c=0 -> readback -> restore 1; FUSE_WDATA=0, no CMD_WRITE, no OTP; requires all-gates 12-write v67-tu10x-four-plm.bin)",
+            g.device_id
+        );
+        true
+    } else {
+        false
+    };
+    // Round 10 GA102 TEST-SWIFF-CANARY (\tx-round10-swiff.txt): volatile SW-IFF
+    // SRAM overlay check after SEC2 L3 opens 0x8200e0/f4/f8/fc. ZERO CMD_WRITE,
+    // ZERO FUSEPS18_CTRL.
+    let round10_swiff_plan = if config::probe("\\tx-round10-swiff.txt")
+        || config::probe("\\tx-ga10x-r24-swiff.txt")
+    {
+        if !cfg!(feature = "tx") {
+            info!("ROUND10-SWIFF: REFUSED - requires the tx build; zero writes, card skipped");
+            return CardOutcome::NotAttempted;
+        }
+        let Some(family) = asset_family(g.device_id) else {
+            info!("ROUND10-SWIFF: REFUSED - 10de:{:04x} has no asset family; zero writes, card skipped", g.device_id);
+            return CardOutcome::NotAttempted;
+        };
+        if family != "ga102" {
+            info!("ROUND10-SWIFF: REFUSED - 10de:{:04x} is family '{family}', Round 10 SW-IFF targets GA102 only; zero writes, card skipped", g.device_id);
+            return CardOutcome::NotAttempted;
+        }
+        if cmp_fuse_plan.is_some() || tpc_probe_plan.is_some() || tpc_edit_plan.is_some() || wdata_probe_plan {
+            info!("ROUND10-SWIFF: REFUSED - mutually exclusive with cmp_gen3 / TPC probe / TPC edit / wdata_probe; zero writes, card skipped");
+            return CardOutcome::NotAttempted;
+        }
+        info!(
+            "ROUND24-SWIFF: ARMED for 10de:{:04x} (full-window SW-IFF install: 38/44-row windows + complete 34-row factory stream, FLR only after full readback; ZERO CMD_WRITE, ZERO OTP, ZERO FUSEPS18_CTRL)",
+            g.device_id
+        );
+        true
+    } else {
+        false
+    };
+    // Round 11 GA102 TEST-FPF-TOCTOU (\tx-round11-toctou.txt): stretched
+    // RESENSE_FPF_DATA mid-flight trace & TOCTOU + FUSETIME_RD1 glitch sweep.
+    // ZERO CMD_WRITE, ZERO FUSEPS18_CTRL, ZERO non-zero FUSEWDATA, RD2 never 0.
+    let round11_toctou_plan = if config::probe("\\tx-round11-toctou.txt") {
+        if !cfg!(feature = "tx") {
+            info!("ROUND11-TOCTOU: REFUSED - requires the tx build; zero writes, card skipped");
+            return CardOutcome::NotAttempted;
+        }
+        let Some(family) = asset_family(g.device_id) else {
+            info!("ROUND11-TOCTOU: REFUSED - 10de:{:04x} has no asset family; zero writes, card skipped", g.device_id);
+            return CardOutcome::NotAttempted;
+        };
+        if family != "ga102" {
+            info!("ROUND11-TOCTOU: REFUSED - 10de:{:04x} is family '{family}', Round 11 TOCTOU targets GA102 only; zero writes, card skipped", g.device_id);
+            return CardOutcome::NotAttempted;
+        }
+        if cmp_fuse_plan.is_some()
+            || tpc_probe_plan.is_some()
+            || tpc_edit_plan.is_some()
+            || wdata_probe_plan
+            || round10_swiff_plan
+        {
+            info!("ROUND11-TOCTOU: REFUSED - mutually exclusive with cmp_gen3 / TPC probe / TPC edit / wdata_probe / round10_swiff; zero writes, card skipped");
+            return CardOutcome::NotAttempted;
+        }
+        info!(
+            "ROUND11-TOCTOU: ARMED for 10de:{:04x} (\\tx-round11-toctou.txt: stretched RESENSE_FPF_DATA mid-flight trace & TOCTOU; ZERO CMD_WRITE, ZERO FUSEPS18_CTRL, ZERO FUSEWDATA)",
+            g.device_id
+        );
+        true
+    } else {
+        false
+    };
+    // Round 12 GA102 TEST-R12-FINAL (\tx-round12-final.txt): read-only
+    // NV_PTRIM / PPRIV / RESHIFT capture + standalone DEBUGCTRL self-trigger
+    // matrix + non-stalling FUSETIME_RD1 (TSUR_MAX=1) x margin + live FPF check.
+    // ZERO CMD_WRITE, ZERO FUSEPS18, ZERO FUSEWDATA, ZERO PTRIM/PPRIV writes.
+    let round12_final_plan = if config::probe("\\tx-round12-final.txt") {
+        if !cfg!(feature = "tx") {
+            info!("ROUND12-FINAL: REFUSED - requires the tx build; zero writes, card skipped");
+            return CardOutcome::NotAttempted;
+        }
+        let Some(family) = asset_family(g.device_id) else {
+            info!("ROUND12-FINAL: REFUSED - 10de:{:04x} has no asset family; zero writes, card skipped", g.device_id);
+            return CardOutcome::NotAttempted;
+        };
+        if family != "ga102" {
+            info!("ROUND12-FINAL: REFUSED - 10de:{:04x} is family '{family}', Round 12 targets GA102 only; zero writes, card skipped", g.device_id);
+            return CardOutcome::NotAttempted;
+        }
+        if cmp_fuse_plan.is_some()
+            || tpc_probe_plan.is_some()
+            || tpc_edit_plan.is_some()
+            || wdata_probe_plan
+            || round10_swiff_plan
+            || round11_toctou_plan
+        {
+            info!("ROUND12-FINAL: REFUSED - mutually exclusive with other diagnostic arms; zero writes, card skipped");
+            return CardOutcome::NotAttempted;
+        }
+        info!(
+            "ROUND12-FINAL: ARMED for 10de:{:04x} (\\tx-round12-final.txt: read-only PTRIM/PPRIV/RESHIFT + DEBUGCTRL self-trig + non-stalling RD1xMargin + FPF canary; ZERO CMD_WRITE, ZERO FUSEPS18, ZERO FUSEWDATA)",
             g.device_id
         );
         true
@@ -1504,6 +1806,9 @@ so no transaction was attempted and nothing was written"
         tpc_probe: tpc_probe_plan,
         tpc_edit: tpc_edit_plan,
         wdata_probe: wdata_probe_plan,
+        round10_swiff: round10_swiff_plan,
+        round11_toctou: round11_toctou_plan,
+        round12_final: round12_final_plan,
     };
     // Size validation before ANY GPU interaction (issue #4.3): a damaged
     // stick must be refused here - the DMA copies use fixed windows.

@@ -136,6 +136,15 @@ const FLUSH_MARKERS: &[&str] = &[
     // (it is written directly at the trigger, this list is defense-in-depth
     // for any marker-based path).
     "CONSOLE-AUTO",
+    // Round 10 GA102 TEST-SWIFF-CANARY: flush every probe line durably to
+    // \loader.log even when flush_lines = 0.
+    "ROUND10-SWIFF",
+    // Round 11 GA102 TEST-FPF-TOCTOU: flush every probe line durably to
+    // \loader.log even when flush_lines = 0.
+    "ROUND11-TOCTOU",
+    // Round 12 GA102 TEST-R12-FINAL: flush every probe line durably to
+    // \loader.log even when flush_lines = 0.
+    "ROUND12-FINAL",
 ];
 
 /// Ultrafast speed profile (`\tx-ultrafast.txt`): marker flushes are the
@@ -177,6 +186,10 @@ const ULTRAFAST_FLUSH_MARKERS: &[&str] = &[
     "REBAR-PLACE: placed",
     // #360 slow-console auto-mute durable record (see FLUSH_MARKERS).
     "CONSOLE-AUTO",
+    // Round 11 GA102 TEST-FPF-TOCTOU: durable even when \tx-ultrafast.txt is set.
+    "ROUND11-TOCTOU",
+    // Round 12 GA102 TEST-R12-FINAL: durable even when \tx-ultrafast.txt is set.
+    "ROUND12-FINAL",
 ];
 
 /// Console whitelist for quiet mode (issue #38): with `\tx-quiet.txt` on
@@ -558,6 +571,27 @@ pub fn finish() {
     // Safety: single-threaded; take() drops (close = flush per spec).
     let taken = unsafe { (*LOGGER.file.get()).take() };
     drop(taken);
+}
+
+/// Flush, close (commits FAT dirent/size), and reopen `\loader.log` at EOF.
+/// Used before moderate-risk volatile probes (such as CLAMP_EN_RESET_CONTROL)
+/// so all earlier diagnostic lines survive on USB even if the next write hangs
+/// or drops the PCIe link.
+pub fn commit_now() {
+    // Safety: single-threaded UEFI boot services.
+    unsafe {
+        if let Some(f) = (*LOGGER.file.get()).as_mut() {
+            let _ = f.flush();
+        }
+        let taken = (*LOGGER.file.get()).take();
+        if taken.is_some() {
+            drop(taken);
+            *LOGGER.file.get() = reopen_log();
+            if (*LOGGER.file.get()).is_none() {
+                *LOGGER.quiet.get() = false;
+            }
+        }
+    }
 }
 
 /// Console-suppression gate (issue #38): `\tx-quiet.txt` opts the run into

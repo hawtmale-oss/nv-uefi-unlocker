@@ -1020,6 +1020,20 @@ pub struct TxAssets {
     /// (`\tx-wdata-probe.txt`). Never writes FUSE_WDATA / CMD_WRITE.
     #[cfg_attr(not(feature = "tx"), allow(dead_code))]
     pub wdata_probe: bool,
+    /// Round 10 GA102 `TEST-SWIFF-CANARY` volatile SW-IFF SRAM overlay probe
+    /// (`\tx-round10-swiff.txt`). ZERO CMD_WRITE, ZERO FUSEPS18_CTRL.
+    #[cfg_attr(not(feature = "tx"), allow(dead_code))]
+    pub round10_swiff: bool,
+    /// Round 11 GA102 `TEST-FPF-TOCTOU` stretched `RESENSE_FPF_DATA` mid-flight
+    /// trace & RTL TOCTOU probe (`\tx-round11-toctou.txt`). ZERO CMD_WRITE,
+    /// ZERO FUSEPS18_CTRL, ZERO FUSEWDATA writes.
+    #[cfg_attr(not(feature = "tx"), allow(dead_code))]
+    pub round11_toctou: bool,
+    /// Round 12 GA102 `TEST-R12-FINAL` read-only PTRIM/PPRIV/RESHIFT +
+    /// DEBUGCTRL self-trigger + non-stalling RD1xMargin + live FPF check
+    /// (`\tx-round12-final.txt`). ZERO CMD_WRITE, ZERO FUSEPS18, ZERO FUSEWDATA.
+    #[cfg_attr(not(feature = "tx"), allow(dead_code))]
+    pub round12_final: bool,
 }
 
 /// Asset size validation BEFORE any GPU interaction (issue #4.3): the DMA
@@ -1447,6 +1461,32 @@ pub fn run_transaction(
     // Turing boots the booter DIRECT (BOOT_DIRECT, bBootFromHs=FALSE): the
     // whole image is port-loaded NS+SEC+DMEM with BOOTVEC=0; the GA10x/Ada
     // BootFromHs path loads only the secure segment through BROM params.
+    // Optional pre-booter 960-shadow snapshot for experimental GA10x L3 sense
+    // probe: if the payload's L3 CMD_SENSE_CTRL clears DSOV and zeroes Row-0
+    // security shadows before host TPC-EDIT runs, the host stage restores them
+    // from this snapshot before editing TPC targets. Strictly read-only.
+    let mut pre_booter_shadows = [0u32; crate::cmp_fuse_core::FUSE_SHADOW_COUNT];
+    let has_pre_booter_shadows = payload_mode
+        && !family_is_turing(assets.family)
+        && assets
+            .tpc_edit
+            .map_or(false, |o| o.ga10x_sense_probe);
+    if has_pre_booter_shadows {
+        for (i, slot) in pre_booter_shadows.iter_mut().enumerate() {
+            *slot = gpu.pci.bar_read_u32(
+                gpu.bar,
+                (crate::cmp_fuse_core::ADA_FUSE_SHADOW_START + (i as u32) * 4) as u64,
+            );
+        }
+        let pre_5c = gpu.pci.bar_read_u32(gpu.bar, 0x0082_005c);
+        let pre_ctrl = gpu.pci.bar_read_u32(gpu.bar, 0x0082_0000);
+        let pre_dbg = gpu.pci.bar_read_u32(gpu.bar, 0x0082_0060);
+        info!(
+            "TX: pre-booter 960-shadow snapshot captured for GA10x sense probe (read-only; 0x82005c={:#010x} ctrl={:#010x} dbg={:#010x})",
+            pre_5c, pre_ctrl, pre_dbg
+        );
+    }
+
     if family_is_turing(assets.family) {
         // (The \tx-sec2-c-load.txt C-reference fire variant - no reset,
         // CTL-bit7, 3s quiet window, the #17/#62 matrix arm - was retired
@@ -1751,6 +1791,7 @@ pub fn run_transaction(
         info!("TX: FORCE-CONTINUE: booter failed but the marker file demands the unwind - selector probe under locked PLM follows (expected readback: fuse values unchanged; the payload ROP never ran)");
     }
 
+    let mut round10_flr_done = false;
     if payload_mode {
         if booter_ok {
             // Isolation experiment (\tu10x-no-ss.txt): PLM open ONLY, no SS
@@ -1778,6 +1819,9 @@ pub fn run_transaction(
                         || assets.tpc_probe.is_some()
                         || assets.tpc_edit.is_some()
                         || assets.wdata_probe
+                        || assets.round10_swiff
+                        || assets.round11_toctou
+                        || assets.round12_final
                     {
                         let meta = unsafe {
                             core::slice::from_raw_parts_mut(meta_dma.host, tb::WPR_META_SIZE)
@@ -1849,7 +1893,14 @@ pub fn run_transaction(
             // EN_SW_OVERRIDE inside the stage, restores the stock signature
             // here, then takes the canonical failure unwind.
             if let Some(options) = assets.tpc_edit {
-                if let Err(e) = crate::cmp_fuse_host::run_tpc_edit(gpu, options) {
+                let pre_snap = if has_pre_booter_shadows {
+                    Some(&pre_booter_shadows)
+                } else {
+                    None
+                };
+                if let Err(e) = crate::cmp_fuse_host::run_tpc_edit_with_pre_shadows(
+                    gpu, options, pre_snap,
+                ) {
                     let meta = unsafe {
                         core::slice::from_raw_parts_mut(meta_dma.host, tb::WPR_META_SIZE)
                     };
@@ -1873,12 +1924,24 @@ pub fn run_transaction(
                     return Err(e);
                 }
             }
-            // Stock signature restore BEFORE FLR.
+            // Stock signature restore BEFORE FLR (and before Round 10 SW-IFF
+            // in case a Stage A/B SRAM hit invokes an internal FLR).
             let meta = unsafe { core::slice::from_raw_parts_mut(meta_dma.host, tb::WPR_META_SIZE) };
             {
                 tb::signature_restore(meta, stock_dma.dev, assets.stock_sig.len() as u64);
                 core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
                 info!("TX: stock signature restored");
+            }
+            if assets.round10_swiff {
+                round10_flr_done = crate::cmp_fuse_host::run_round10_swiff(gpu, assets.family)?;
+            }
+            if assets.round11_toctou {
+                crate::cmp_fuse_host::run_round11_toctou(gpu);
+            }
+            if assets.round12_final {
+                crate::cmp_fuse_host::run_round12_final(gpu);
+            }
+            {
     // Legacy FEAT relock, Turing arm, now marker-gated (\tx-relock.txt) -
     // the default since the 2026-11-08 keep-open bench is to hand the gate
     // OPEN (see the gate note at the top of this function). The
@@ -2028,9 +2091,18 @@ pub fn run_transaction(
         info!("NO-FLR cleanup done: SEC2 CPUCTL={sec2_rb:#x} MBOX0={mbox_rb:#x} (want 0x10/0x0)");
     } else {
         let flr_expect_unlock = payload_mode && booter_ok;
-        tb::flr_phase(gpu, assets.family, flr_expect_unlock)?;
-        info!("POST-FLR: verified{}", if flr_expect_unlock { " (selectors survive AON)" } else { "" });
-        if assets.tpc_edit.is_some() && !family_is_turing(assets.family) {
+        if round10_flr_done {
+            info!("POST-FLR: already verified inside ROUND10-SWIFF (skipping redundant second FLR)");
+        } else {
+            tb::flr_phase(gpu, assets.family, flr_expect_unlock)?;
+            info!("POST-FLR: verified{}", if flr_expect_unlock { " (selectors survive AON)" } else { "" });
+        }
+        if (assets.tpc_edit.is_some()
+            || assets.round10_swiff
+            || assets.round11_toctou
+            || assets.round12_final)
+            && !family_is_turing(assets.family)
+        {
             let mut status = [0u32; 7];
             let mut ctrl = [0u32; 7];
             let mut opt = [0u32; 7];
@@ -3628,8 +3700,9 @@ pub fn handoff_out(pci: &crate::pci::PciIo) {
     // untagged booleans read as a verdict they cannot express (issue #102
     // chased a nonexistent EFI-side failure on exactly this shape).
     let (ga_prefix, tu_prefix) = ("ga/ada:", "tu10x:");
+    let dbg_ctl = rd(0x0082_0060);
     info!(
-        "HANDOFF-OUT: ss0={ss0:#010x} ss1={ss1:#x} readout1={readout:#010x} feat_plm={plm:#010x} wpr2_lo={wpr_lo:#010x} wpr2_hi={wpr_hi:#x} canary={can_field} pmcsr={pmcsr:#06x} dstate=D{dstate} | tu10x: plm={tplm:#010x} ss0={tss0:#010x} ss1={tss1:#010x} readout={treadout:#010x} | {tu_prefix}unlock={} {ga_prefix}ss0_unlock={} ss1_unlock={} plm_open={}",
+        "HANDOFF-OUT: ss0={ss0:#010x} ss1={ss1:#x} readout1={readout:#010x} feat_plm={plm:#010x} wpr2_lo={wpr_lo:#010x} wpr2_hi={wpr_hi:#x} dbg_ctl={dbg_ctl:#010x} canary={can_field} pmcsr={pmcsr:#06x} dstate=D{dstate} | tu10x: plm={tplm:#010x} ss0={tss0:#010x} ss1={tss1:#010x} readout={treadout:#010x} | {tu_prefix}unlock={} {ga_prefix}ss0_unlock={} ss1_unlock={} plm_open={}",
         // Relock-aware (issues #12/#14): the shipped tu10x chain closes the
         // PLM gate after the SS writes (open -> write -> close), so the
         // success shape is the SS override persisted behind a closed gate -

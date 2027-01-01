@@ -1982,7 +1982,24 @@ impl cf::CmpIo for FakeTpcEdit {
 
 fn run_tpc_edit(hw: &mut FakeTpcEdit, config: cf::TpcEditConfig) -> cf::TpcEditReport {
     let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
-    cf::run_tpc_edit(hw, &mut shadows, cf::TpcEditOptions { config })
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config,
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
 }
 
 #[test]
@@ -3066,7 +3083,24 @@ impl cf::CmpIo for FakeAdaTpcEdit {
 
 fn run_tpc_edit_ada(hw: &mut FakeAdaTpcEdit, config: cf::TpcEditConfig) -> cf::TpcEditReport {
     let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
-    cf::run_tpc_edit(hw, &mut shadows, cf::TpcEditOptions { config })
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config,
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
 }
 
 #[test]
@@ -3237,7 +3271,6 @@ fn tpc_edit_ad107_refuses_unlock_and_closed_gates_zero_write() {
     }
 }
 
-
 // ---- Experimental GA102 host TPC probe (issue #169, 10de:2208) -------------
 
 struct FakeGa102TpcEdit {
@@ -3246,6 +3279,12 @@ struct FakeGa102TpcEdit {
     cmd_polls: u32,
     row0_zeroed: bool,
     sense_effective: bool,
+    sense_ignores_resense_bit: bool,
+    resense_readonly: bool,
+    priv2_busy_polls: u32,
+    priv2_busy_left: u32,
+    self_trig_left: u32,
+    toctou_accept_targets: bool,
     wrote_wdata: bool,
     wrote_cmd_write: bool,
     writes: Vec<(u32, u32)>,
@@ -3260,7 +3299,7 @@ impl FakeGa102TpcEdit {
             mmio.insert(gate.addr, 0xffff_ffff);
         }
         mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
-        mmio.insert(cf::ADA_FUSE_ADDR, 0x33f);
+        mmio.insert(cf::ADA_FUSE_ADDR, 0x23f);
         mmio.insert(cf::ADA_FUSE_DATA, 0);
         mmio.insert(cf::ADA_FUSE_WDATA, 0);
         mmio.insert(cf::ADA_FUSE_EN_SW_OVERRIDE, 1);
@@ -3293,6 +3332,12 @@ impl FakeGa102TpcEdit {
             cmd_polls: 0,
             row0_zeroed: false,
             sense_effective,
+            sense_ignores_resense_bit: false,
+            resense_readonly: true,
+            priv2_busy_polls: 0,
+            priv2_busy_left: 0,
+            self_trig_left: 0,
+            toctou_accept_targets: false,
             wrote_wdata: false,
             wrote_cmd_write: false,
             writes: Vec::new(),
@@ -3310,6 +3355,29 @@ impl FakeGa102TpcEdit {
     }
 
     fn read(&mut self, offset: u32) -> u32 {
+        if offset == cf::ADA_FUSE_CTRL && self.self_trig_left > 0 {
+            let left = self.self_trig_left;
+            self.self_trig_left -= 1;
+            let state = if left > 36 {
+                5
+            } else if left > 24 {
+                6
+            } else if left > 12 {
+                7
+            } else {
+                8
+            };
+            if self.self_trig_left == 0 {
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+            }
+            return state << 16;
+        }
+        if offset == cf::ADA_FUSE_CTRL && self.priv2_busy_left > 0 {
+            self.priv2_busy_left -= 1;
+            if self.priv2_busy_left == 0 {
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+            }
+        }
         if offset == cf::ADA_FUSE_CTRL && self.cmd_polls > 0 {
             self.cmd_polls -= 1;
             if self.cmd_polls == 0 {
@@ -3321,6 +3389,27 @@ impl FakeGa102TpcEdit {
 
     fn write(&mut self, offset: u32, value: u32) {
         self.writes.push((offset, value));
+        if offset == cf::ADA_FUSE_DEBUGCTRL
+            && (value & cf::GA10X_TOCTOU_TRIGGER) == cf::GA10X_TOCTOU_TRIGGER
+            && self.self_trig_left == 0
+            && self
+                .mmio
+                .get(&cf::ADA_FUSE_CTRL)
+                .map(|&v| v == 0xe004_0000)
+                .unwrap_or(false)
+        {
+            self.self_trig_left = 48;
+        }
+        if offset == cf::ADA_FUSE_PRIV2INTFC
+            && (value & 0x2) != 0
+            && self.priv2_busy_polls > 0
+            && self.priv2_busy_left == 0
+        {
+            self.priv2_busy_left = self.priv2_busy_polls;
+            self.mmio.insert(offset, value);
+            self.mmio.insert(cf::ADA_FUSE_CTRL, 0x8001_0002);
+            return;
+        }
         if offset == cf::ADA_FUSE_WDATA {
             self.wrote_wdata = true;
         }
@@ -3328,11 +3417,23 @@ impl FakeGa102TpcEdit {
             self.wrote_cmd_write = true;
         }
         if offset == cf::ADA_FUSE_CTRL {
+            if value == cf::ADA_FUSE_CMD_READ {
+                let dbg = *self.mmio.get(&cf::ADA_FUSE_DEBUGCTRL).unwrap_or(&0);
+                let data = if (dbg & cf::FUSE_DEBUGCTRL_SENSE_ZERO) != 0 {
+                    0
+                } else {
+                    0x1234_5678
+                };
+                self.mmio.insert(cf::ADA_FUSE_DATA, data);
+                self.cmd_polls = 6;
+                self.mmio.insert(offset, 0x0001_0001);
+                return;
+            }
             if value == cf::FUSE_CTRL_CMD_SENSE_CTRL {
                 let dbg = *self.mmio.get(&cf::ADA_FUSE_DEBUGCTRL).unwrap_or(&0);
                 let resense = *self.mmio.get(&cf::ADA_FUSE_OPT_SECURE_RESENSE_DISABLE).unwrap_or(&1);
                 if self.sense_effective
-                    && resense == 0
+                    && (resense == 0 || self.sense_ignores_resense_bit)
                     && (dbg & cf::FUSE_DEBUGCTRL_SENSE_ZERO) != 0
                 {
                     // Row-0/1 sense clears the security shadows and DSOV;
@@ -3356,6 +3457,19 @@ impl FakeGa102TpcEdit {
             }
             return;
         }
+        if offset == cf::ADA_FUSE_OPT_SECURE_RESENSE_DISABLE && self.resense_readonly {
+            return;
+        }
+        if offset == cf::ADA_FUSE_DEBUGCTRL
+            && *self
+                .mmio
+                .get(&cf::ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE)
+                .unwrap_or(&0)
+                != 0
+        {
+            // wsec_dbg=1 blocks PL0 writes to FUSE_DEBUGCTRL on GA102.
+            return;
+        }
         if self.row0_zeroed
             && matches!(
                 offset,
@@ -3371,7 +3485,12 @@ impl FakeGa102TpcEdit {
                 edited_gpc = Some(gpc);
             }
         }
-        if edited_gpc.is_some() && !self.row0_zeroed {
+        let dsov_clear = *self.mmio.get(&cf::ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS).unwrap_or(&1) == 0;
+        if edited_gpc.is_some()
+            && !self.row0_zeroed
+            && !dsov_clear
+            && !self.toctou_accept_targets
+        {
             // DSOV=1 silently drops target shadow writes on GA10x.
             return;
         }
@@ -3403,7 +3522,1566 @@ impl cf::CmpIo for FakeGa102TpcEdit {
 
 fn run_tpc_edit_ga102(hw: &mut FakeGa102TpcEdit, config: cf::TpcEditConfig) -> cf::TpcEditReport {
     let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
-    cf::run_tpc_edit(hw, &mut shadows, cf::TpcEditOptions { config })
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config,
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_sense_probe(
+    hw: &mut FakeGa102TpcEdit,
+    config: cf::TpcEditConfig,
+) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config,
+            ga10x_sense_probe: true,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_dbg_probe(
+    hw: &mut FakeGa102TpcEdit,
+    reshift: bool,
+) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: true,
+            ga10x_reshift_probe: reshift,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_priv2_probe(hw: &mut FakeGa102TpcEdit) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: true,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_ro_probe(hw: &mut FakeGa102TpcEdit) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: true,
+            ga10x_reshift_probe: true,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: true,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_toctou_probe(hw: &mut FakeGa102TpcEdit) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: true,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_p2t_probe(hw: &mut FakeGa102TpcEdit) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: true,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_midcmd_probe(hw: &mut FakeGa102TpcEdit) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: true,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_r21_probe(hw: &mut FakeGa102TpcEdit) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: true,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_r22_recon<IO: cf::CmpIo>(hw: &mut IO) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: true,
+            ga10x_r23_vrmwr: false,
+        },
+    )
+}
+
+fn run_tpc_edit_ga102_r23_vrmwr<IO: cf::CmpIo>(hw: &mut IO) -> cf::TpcEditReport {
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    cf::run_tpc_edit(
+        hw,
+        &mut shadows,
+        cf::TpcEditOptions {
+            config: cf::TpcEditConfig::empty(),
+            ga10x_sense_probe: false,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: true,
+        },
+    )
+}
+
+#[test]
+fn tpc_edit_ga102_dbg_probe_writes_only_debug_enables_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    let report = run_tpc_edit_ga102_dbg_probe(&mut hw, false);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_dbg_probe;
+    assert!(p.ran);
+    assert!(!p.reshift_requested);
+    assert!(!p.rshift_ran);
+    assert_eq!(p.dsov_before, 1);
+    assert_eq!(p.dsov_after, 1);
+    assert_eq!(p.en_sw_before, 1);
+    assert_eq!(p.en_sw_after, 1);
+    assert_eq!(p.resense_disable, 1);
+    assert!(p.feat_tested);
+    assert_eq!(p.feat_before, 0);
+    assert_eq!(p.feat_write, 1);
+    assert_eq!(p.feat_rb, 1);
+    assert!(p.feat_stuck);
+    assert_eq!(p.feat_restored, 0);
+    assert!(p.sw_tested);
+    assert_eq!(p.sw_before, 0);
+    assert_eq!(p.sw_write, 1);
+    assert_eq!(p.sw_rb, 1);
+    assert!(p.sw_stuck);
+    assert_eq!(p.sw_restored, 0);
+    assert!(p.restored_ok);
+    assert_eq!(
+        hw.writes,
+        vec![
+            (cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, 1),
+            (cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, 0),
+            (cf::ADA_FUSE_OPT_DEBUG_SW_OVR_EN, 1),
+            (cf::ADA_FUSE_OPT_DEBUG_SW_OVR_EN, 0),
+        ]
+    );
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    assert!(hw.writes.iter().all(|&(off, _)| {
+        off != cf::ADA_FUSE_WDATA
+            && off != cf::ADA_FUSE_CTRL
+            && !cf::GA10X_TPC_GATES.iter().any(|g| g.addr == off)
+    }));
+}
+
+#[test]
+fn tpc_edit_ga102_dbg_probe_reshift_is_bounded_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    let report = run_tpc_edit_ga102_dbg_probe(&mut hw, true);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_dbg_probe;
+    assert!(p.ran);
+    assert!(p.reshift_requested);
+    assert!(p.rshift_ran);
+    assert_eq!(p.rshift_rail_before, 0);
+    assert_eq!(p.rshift_cya_before, 0);
+    assert_eq!(p.rshift_cya_write, 2);
+    assert_eq!(p.rshift_cya_rb, 2);
+    assert!(p.rshift_cya_stuck);
+    assert!(p.rshift_trigger_attempted);
+    assert_eq!(p.rshift_trigger_write, 1);
+    assert_eq!(p.rshift_polls, 500);
+    assert!(p.rshift_saw_not_done);
+    assert_eq!(p.rshift_rail_restored, 0);
+    assert_eq!(p.rshift_cya_restored, 0);
+    assert!(p.restored_ok);
+    assert_eq!(
+        hw.writes,
+        vec![
+            (cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, 1),
+            (cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, 0),
+            (cf::ADA_FUSE_OPT_DEBUG_SW_OVR_EN, 1),
+            (cf::ADA_FUSE_OPT_DEBUG_SW_OVR_EN, 0),
+            (cf::GA10X_FUSE_RESHIFT_GPC_CTRL_CYA, 2),
+            (cf::GA10X_FUSE_RESHIFT_GPC_RAIL, 1),
+            (cf::GA10X_FUSE_RESHIFT_GPC_RAIL, 0),
+            (cf::GA10X_FUSE_RESHIFT_GPC_CTRL_CYA, 0),
+        ]
+    );
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    assert!(hw.writes.iter().all(|&(off, _)| {
+        off != cf::ADA_FUSE_CTRL
+            && !cf::GA10X_TPC_GATES.iter().any(|g| g.addr == off)
+    }));
+}
+
+#[test]
+fn tpc_edit_ga102_priv2_probe_runs_all_cases_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSEWDATA_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SBFE_GA10X, 1);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE, 1);
+    hw.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_5555);
+    hw.mmio.insert(cf::ADA_FUSE_DEBUGCTRL, 0x20);
+    let report = run_tpc_edit_ga102_priv2_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_priv2_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.plm_e0, 0xffff_ffff);
+    assert_eq!(p.plm_f4, 0xffff_ffff);
+    assert_eq!(p.plm_f8, 0xffff_ffff);
+    assert_eq!(p.plm_fc, 0xffff_ffff);
+    assert_eq!(p.entry_ctrl, 0xe004_0000);
+    assert_eq!(p.entry_crc, 0x0000_5555);
+    assert_eq!(p.entry_dsov, 1);
+    assert_eq!(p.entry_resense, 1);
+    assert_eq!(p.entry_debugctrl, 0x20);
+    assert_eq!(p.entry_opt0, 1);
+    assert_eq!(p.entry_opt1, 1);
+    assert_eq!(p.case_count, 4);
+    assert!(p.gate_tests_ran);
+    for i in 0..4 {
+        let c = p.cases[i];
+        assert_eq!(c.polls, cf::GA10X_PRIV2_POLL_IDLE, "case {i}");
+        assert!(!c.saw_nonidle, "case {i}");
+        assert_eq!(c.states_mask, 1 << 4, "case {i}");
+        assert_eq!(c.crc_after, 0x0000_5555, "case {i}");
+        assert_eq!(c.dsov_after, 1, "case {i}");
+        assert_eq!(c.resense_after, 1, "case {i}");
+        assert_eq!(c.opt0_after, 1, "case {i}");
+        assert_eq!(c.opt1_after, 1, "case {i}");
+        assert!(!c.saw_dsov_zero, "case {i}");
+        assert!(!c.saw_tpc_changed, "case {i}");
+        assert!(!c.saw_record_done, "case {i}");
+        assert!(!c.activity, "case {i}");
+    }
+    assert_eq!(p.cases[0].debug_mask, 0);
+    assert_eq!(p.cases[0].debugctrl_mask_rb, 0x20);
+    assert_eq!(p.cases[0].priv2_write, 0x2);
+    assert_eq!(p.cases[0].priv2_rb, 0x2);
+    assert_eq!(p.cases[1].debug_mask, 0);
+    assert_eq!(p.cases[1].debugctrl_mask_rb, 0x20);
+    assert_eq!(p.cases[1].priv2_write, 0x3);
+    assert_eq!(p.cases[1].priv2_rb, 0x3);
+    assert_eq!(p.cases[2].debug_mask, 0x80);
+    assert_eq!(p.cases[2].debugctrl_mask_rb, 0xA0);
+    assert_eq!(p.cases[2].priv2_write, 0x3);
+    assert_eq!(p.cases[2].priv2_rb, 0x3);
+    assert_eq!(p.cases[3].debug_mask, 0x0001_8081);
+    assert_eq!(p.cases[3].debugctrl_mask_rb, 0x0001_80A1);
+    assert_eq!(p.cases[3].priv2_write, 0x3);
+    assert_eq!(p.cases[3].priv2_rb, 0x3);
+    assert_eq!(p.sbfe_rb, 0);
+    assert_eq!(p.sbfe_restored, 1);
+    assert_eq!(p.priv_sec_rb, 0);
+    assert_eq!(p.priv_sec_restored, 1);
+    assert_eq!(p.wdata_sec_rb, 0);
+    assert_eq!(p.wdata_sec_restored, 1);
+    assert_eq!(p.debugctrl_restored, 0x20);
+    assert_eq!(p.priv2_restored, 0);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert_eq!(p.final_dsov, 1);
+    assert_eq!(p.final_resense, 1);
+    assert_eq!(p.final_opt0, 1);
+    assert_eq!(p.final_opt1, 1);
+    assert!(p.restored_ok);
+    assert_eq!(
+        hw.writes,
+        vec![
+            (cf::ADA_FUSE_PRIV2INTFC, 0x2),
+            (cf::ADA_FUSE_PRIV2INTFC, 0),
+            (cf::ADA_FUSE_PRIV2INTFC, 0x3),
+            (cf::ADA_FUSE_PRIV2INTFC, 0),
+            (cf::ADA_FUSE_DEBUGCTRL, 0xA0),
+            (cf::ADA_FUSE_PRIV2INTFC, 0x3),
+            (cf::ADA_FUSE_PRIV2INTFC, 0),
+            (cf::ADA_FUSE_DEBUGCTRL, 0x20),
+            (cf::ADA_FUSE_DEBUGCTRL, 0x0001_80A1),
+            (cf::ADA_FUSE_PRIV2INTFC, 0x3),
+            (cf::ADA_FUSE_PRIV2INTFC, 0),
+            (cf::ADA_FUSE_DEBUGCTRL, 0x20),
+            (cf::ADA_FUSE_OPT_SBFE_GA10X, 0),
+            (cf::ADA_FUSE_OPT_SBFE_GA10X, 1),
+            (cf::ADA_FUSE_OPT_PRIV_SEC_EN, 0),
+            (cf::ADA_FUSE_OPT_PRIV_SEC_EN, 1),
+            (cf::ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE, 0),
+            (cf::ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE, 1),
+        ]
+    );
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_priv2_probe_skips_when_debug_plm_closed() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_DEBUGCTRL_PLM, 0xffff_ff8f);
+    let report = run_tpc_edit_ga102_priv2_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_priv2_probe;
+    assert!(p.ran);
+    assert!(!p.gate_ready);
+    assert_eq!(p.plm_e0, 0xffff_ff8f);
+    assert_eq!(p.case_count, 0);
+    assert!(!p.gate_tests_ran);
+    assert!(p.restored_ok);
+    assert!(hw.writes.is_empty());
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_priv2_probe_extends_poll_and_stops_on_activity() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSEWDATA_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SBFE_GA10X, 1);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SECURE_WDATA_WR_SECURE, 1);
+    hw.priv2_busy_polls = 10;
+    let report = run_tpc_edit_ga102_priv2_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_priv2_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.case_count, 1);
+    assert!(!p.gate_tests_ran);
+    let c = p.cases[0];
+    assert_eq!(c.priv2_write, 0x2);
+    assert_eq!(c.priv2_rb, 0x2);
+    assert_eq!(c.polls, cf::GA10X_PRIV2_POLL_ACTIVE);
+    assert!(c.saw_nonidle);
+    assert_eq!(c.states_mask, (1 << 1) | (1 << 4));
+    assert_eq!(c.ctrl_after, 0xe004_0000);
+    assert!(!c.saw_record_done);
+    assert!(c.activity);
+    assert_eq!(p.debugctrl_restored, 0);
+    assert_eq!(p.priv2_restored, 0);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert!(p.restored_ok);
+    assert_eq!(
+        hw.writes,
+        vec![
+            (cf::ADA_FUSE_PRIV2INTFC, 0x2),
+            (cf::ADA_FUSE_PRIV2INTFC, 0),
+        ]
+    );
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_ro_probe_scans_read_only_registers_and_restores_reshift() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSEWDATA_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSETESTRDATA, 0x2);
+    hw.mmio.insert(cf::GA10X_FUSE_ADDR54, 0x1111_1111);
+    hw.mmio.insert(cf::GA10X_FUSE_ADDR58, 0x2222_2222);
+    hw.mmio.insert(cf::GA10X_FUSE_OPT_SECURE_RESHIFT_GPC_RAIL_WR_SECURE, 1);
+    hw.mmio.insert(cf::GA10X_FUSE_RESHIFT_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_RESHIFT_CYA_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_RESHIFT_GPC_RAIL, 0x2);
+    hw.mmio.insert(cf::GA10X_FUSE_RESHIFT_GPC_CTRL_CYA, 0x1);
+    let report = run_tpc_edit_ga102_ro_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_ro_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.entry_ctrl, 0xe004_0000);
+    assert_eq!(p.entry_crc, 0);
+    assert_eq!(p.entry_dsov, 1);
+    assert_eq!(p.entry_resense, 1);
+    assert_eq!(p.entry_debugctrl, 0);
+    assert_eq!(p.entry_futest, 2);
+    assert_eq!(p.entry_addr, 0x23f);
+    assert_eq!(p.addr54, 0x1111_1111);
+    assert_eq!(p.addr58, 0x2222_2222);
+    assert_eq!(p.rwl_write, 0x2);
+    assert_eq!(p.rwl_rb, 0x2);
+    assert!(p.rwl_latched);
+    assert_eq!(p.rir_nonzero, 8);
+    assert_eq!(p.rir_nonzero_low16, 8);
+    assert_eq!(p.rir_rows, [0x1234_5678; 8]);
+    assert_eq!(p.mid_row_addr_rb, [0x240, 0x2ff]);
+    assert_eq!(p.mid_rows, [0x1234_5678; 2]);
+    assert_eq!(p.mid_row_futest, [2, 2]);
+    assert_eq!(p.hi_nonzero, 256);
+    assert_eq!(p.hi_nonzero_low16, 256);
+    assert_eq!(p.hi_first_row, 0x300);
+    assert_eq!(p.hi_first_val, 0x1234_5678);
+    assert_ne!(p.hi_fnv, 0);
+    assert_eq!(p.cmd_errors, 0);
+    assert_eq!(p.mask_count, 5);
+    for (i, &mask) in cf::GA10X_RO_MASKS.iter().enumerate() {
+        let c = p.mask_cases[i];
+        assert_eq!(c.mask, mask);
+        assert_eq!(c.debugctrl_rb, mask);
+        assert_eq!(c.futest_rdata, 2);
+    }
+    assert_eq!(p.margin_mask, cf::GA10X_DEBUGCTRL_MARGIN_READ);
+    assert_eq!(p.margin_debugctrl_rb, 1);
+    assert_eq!(p.margin_row0, 0x1234_5678);
+    assert_eq!(p.margin_futest, 2);
+    assert_eq!(p.margin_ctrl, 0xe004_0000);
+    assert_eq!(p.debugctrl_restored, 0);
+    assert_eq!(p.addr_restored, 0x23f);
+    assert_eq!(p.futest_final, 2);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert_eq!(p.dsov_after, 1);
+    assert_eq!(p.resense_after, 1);
+    assert_eq!(p.opt0_after, 1);
+    assert_eq!(p.opt1_after, 1);
+    assert_eq!(p.stat0_after, 1);
+    assert_eq!(p.stat1_after, 1);
+    assert!(p.restored_ok);
+
+    let d = report.ga10x_dbg_probe;
+    assert!(d.ran);
+    assert!(d.reshift_requested);
+    assert!(d.rshift_ran);
+    assert_eq!(d.rshift_wr_secure, 1);
+    assert_eq!(d.rshift_plm, 0xffff_ffff);
+    assert_eq!(d.rshift_cya_plm, 0xffff_ffff);
+    assert_eq!(d.rshift_rail_before, 0x2);
+    assert_eq!(d.rshift_cya_before, 0x1);
+    assert_eq!(d.rshift_cya_write, 0x3);
+    assert_eq!(d.rshift_cya_rb, 0x3);
+    assert!(d.rshift_cya_stuck);
+    assert!(d.rshift_trigger_attempted);
+    assert_eq!(d.rshift_trigger_write, 0x3);
+    assert_eq!(d.rshift_polls, 500);
+    assert!(!d.rshift_saw_not_done);
+    assert_eq!(d.rshift_rail_restored, 0x2);
+    assert_eq!(d.rshift_cya_restored, 0x1);
+    assert!(d.restored_ok);
+
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    let allowed = [
+        cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN,
+        cf::ADA_FUSE_OPT_DEBUG_SW_OVR_EN,
+        cf::ADA_FUSE_DEBUGCTRL,
+        cf::ADA_FUSE_ADDR,
+        cf::ADA_FUSE_CTRL,
+        cf::GA10X_FUSE_RESHIFT_GPC_CTRL_CYA,
+        cf::GA10X_FUSE_RESHIFT_GPC_RAIL,
+    ];
+    assert!(
+        hw.writes.iter().all(|&(off, _)| allowed.contains(&off)),
+        "unexpected register write in RO probe"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_toctou_probe_tries_target_writes_during_resense_and_detects_drop() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSETIME_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, 1);
+    hw.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+    let report = run_tpc_edit_ga102_toctou_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_toctou_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.entry_rd2, 1);
+    assert_eq!(p.rd2_write, cf::GA10X_TOCTOU_RD2);
+    assert_eq!(p.rd2_rb, cf::GA10X_TOCTOU_RD2);
+    assert_eq!(p.case_count, 13);
+    assert!(!p.positive_seen);
+    for i in 0..13 {
+        let c = p.cases[i];
+        assert!(c.triggered, "case {i}");
+        assert!(!c.timed_out, "case {i}");
+        assert_eq!(c.ctrl_after_trigger, 0x0005_0000, "case {i}");
+        assert_eq!(c.dbg_rb, cf::GA10X_TOCTOU_TRIGGER, "case {i}");
+        assert_eq!(c.states_mask, 0x1f0, "case {i}");
+        assert!(c.polls >= 60, "case {i}");
+        assert_eq!(c.ctrl_end, 0xe004_0000, "case {i}");
+        assert_eq!(c.dsov_end, 1, "case {i}");
+        assert_eq!(c.resense_end, 1, "case {i}");
+        assert_eq!(c.opt0_end, 1, "case {i}");
+        assert_eq!(c.opt1_end, 1, "case {i}");
+        assert_eq!(c.stat0_end, 1, "case {i}");
+        assert_eq!(c.stat1_end, 1, "case {i}");
+        assert_eq!(c.crc_end, 0x4555, "case {i}");
+        assert!(!c.saw_dsov_zero, "case {i}");
+        assert!(!c.saw_resense_zero, "case {i}");
+        assert!(!c.saw_opt0_zero, "case {i}");
+        assert!(!c.saw_opt1_zero, "case {i}");
+        assert!(!c.saw_stat0_zero, "case {i}");
+        assert!(!c.saw_stat1_zero, "case {i}");
+        assert!(!c.positive, "case {i}");
+        let state_writes: u32 = c.state_write_counts.iter().sum();
+        assert_eq!(state_writes, c.write_count, "case {i}");
+    }
+    assert!(!p.cases[0].wrote);
+    assert_eq!(p.cases[0].injection_poll, 0);
+    for i in 1..9 {
+        assert!(p.cases[i].wrote, "case {i}");
+        assert_eq!(p.cases[i].opt0_after_write, 1, "case {i}");
+        assert_eq!(p.cases[i].opt1_after_write, 1, "case {i}");
+    }
+    assert_eq!(p.cases[1].injection_state, 5);
+    assert_eq!(p.cases[1].injection_poll, 1);
+    assert_eq!(p.cases[2].injection_state, 5);
+    assert_eq!(p.cases[3].injection_state, 6);
+    assert_eq!(p.cases[4].injection_state, 7);
+    assert_eq!(p.cases[5].injection_state, 8);
+    assert_eq!(p.cases[6].injection_state, 4);
+    assert_eq!(p.cases[6].injection_poll, 48);
+    assert_eq!(p.cases[7].injection_state, 4);
+    assert_eq!(p.cases[7].injection_poll, 63);
+    assert_eq!(p.cases[8].injection_state, 5);
+    assert_eq!(p.cases[8].injection_poll, 1);
+    assert!(p.cases[8].write_count > 1);
+    assert!(p.cases[8].state_write_counts[4] > 0);
+
+    // Gap-closing modes: immediate write before any FUSE_CTRL read, and three
+    // every-poll hammer runs that must write in every observed state 4..8.
+    assert!(p.cases[9].wrote);
+    assert_eq!(p.cases[9].injection_poll, 0);
+    assert_eq!(p.cases[9].injection_state, 5);
+    assert_eq!(p.cases[9].write_count, 1);
+    for i in 10..13 {
+        let c = p.cases[i];
+        assert!(c.triggered, "case {i}");
+        assert!(c.wrote, "case {i}");
+        assert_eq!(c.injection_state, 5, "case {i}");
+        assert_eq!(c.injection_poll, 1, "case {i}");
+        assert!(c.write_count > 10, "case {i}");
+        for st in 4..=8 {
+            assert!(c.state_write_counts[st] > 0, "case {i} state {st}");
+        }
+        assert_eq!(c.opt0_after_write, 1, "case {i}");
+        assert_eq!(c.opt1_after_write, 1, "case {i}");
+    }
+    assert_eq!(p.debugctrl_restored, 0);
+    assert_eq!(p.addr_restored, 0x23f);
+    assert_eq!(p.rd2_restored, 1);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert_eq!(p.crc_final, 0x4555);
+    assert_eq!(p.dsov_final, 1);
+    assert_eq!(p.resense_final, 1);
+    assert_eq!(p.opt0_final, 1);
+    assert_eq!(p.opt1_final, 1);
+    assert_eq!(p.stat0_final, 1);
+    assert_eq!(p.stat1_final, 1);
+    assert!(p.restored_ok);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    let allowed = [
+        cf::ADA_FUSE_DEBUGCTRL,
+        cf::ADA_FUSE_ADDR,
+        cf::ADA_FUSE_FUSETIME_RD2,
+        cf::ADA_TPC_OPT_DISABLE_BASE,
+        cf::ADA_TPC_OPT_DISABLE_BASE + 4,
+    ];
+    assert!(
+        hw.writes.iter().all(|&(off, _)| allowed.contains(&off)),
+        "unexpected register write in TOCTOU probe"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_toctou_probe_flags_and_preserves_accepted_target_write() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSETIME_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, 1);
+    hw.toctou_accept_targets = true;
+    let report = run_tpc_edit_ga102_toctou_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_toctou_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert!(p.positive_seen);
+    assert_eq!(p.case_count, 2);
+    assert!(!p.cases[0].positive);
+    assert!(!p.cases[0].wrote);
+    let c = p.cases[1];
+    assert_eq!(c.mode, 1);
+    assert!(c.triggered);
+    assert!(c.wrote);
+    assert_eq!(c.injection_state, 5);
+    assert_eq!(c.injection_poll, 1);
+    assert_eq!(c.opt0_after_write, 0);
+    assert_eq!(c.opt1_after_write, 0);
+    assert!(c.saw_opt0_zero);
+    assert!(c.saw_opt1_zero);
+    assert_eq!(c.opt0_end, 0);
+    assert_eq!(c.opt1_end, 0);
+    assert_eq!(c.stat0_end, 0);
+    assert_eq!(c.stat1_end, 0);
+    assert!(c.positive);
+    assert_eq!(p.opt0_final, 0);
+    assert_eq!(p.opt1_final, 0);
+    assert_eq!(p.stat0_final, 0);
+    assert_eq!(p.stat1_final, 0);
+    assert_eq!(p.dsov_final, 1);
+    assert!(p.restored_ok);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_p2t_probe_pulses_then_target_writes_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSEWDATA_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, 1);
+    hw.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+    let report = run_tpc_edit_ga102_p2t_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_p2t_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.entry_rd2, 1);
+    assert_eq!(p.rd2_write, cf::GA10X_TOCTOU_RD2);
+    assert_eq!(p.rd2_rb, cf::GA10X_TOCTOU_RD2);
+    assert_eq!(p.case_count, 8);
+    assert!(!p.positive_seen);
+    for i in 0..8 {
+        let c = p.cases[i];
+        assert!(c.triggered, "case {i}");
+        assert!(c.wrote_target, "case {i}");
+        assert_eq!(c.opt0_after_write, 1, "case {i}");
+        assert_eq!(c.opt1_after_write, 1, "case {i}");
+        assert_eq!(c.dsov_after, 1, "case {i}");
+        assert_eq!(c.resense_after, 1, "case {i}");
+        assert_eq!(c.stat0_after, 1, "case {i}");
+        assert_eq!(c.stat1_after, 1, "case {i}");
+        assert_eq!(c.opt0_end, 1, "case {i}");
+        assert_eq!(c.opt1_end, 1, "case {i}");
+        assert_eq!(c.stat0_end, 1, "case {i}");
+        assert_eq!(c.stat1_end, 1, "case {i}");
+        assert_eq!(c.dsov_end, 1, "case {i}");
+        assert_eq!(c.ctrl_end, 0xe004_0000, "case {i}");
+        assert!(!c.positive, "case {i}");
+    }
+    let expected_pulses = [0u32, 1, 2, 3, 1, 3, 1, 3];
+    let expected_en_sw0 = [false, false, false, false, true, true, false, false];
+    let expected_mid = [false, false, false, false, false, false, true, true];
+    for i in 0..8 {
+        let c = p.cases[i];
+        assert_eq!(c.pulse, expected_pulses[i], "case {i}");
+        assert_eq!(c.en_sw_zero, expected_en_sw0[i], "case {i}");
+        assert_eq!(c.mid_sense, expected_mid[i], "case {i}");
+        if expected_pulses[i] != 0 {
+            assert_eq!(c.pulse_rb, expected_pulses[i], "case {i}");
+        } else {
+            assert_eq!(c.pulse_rb, 0, "case {i}");
+        }
+        if expected_mid[i] {
+            assert_eq!(c.ctrl_after_pulse, 0x0005_0000, "case {i}");
+        } else {
+            assert_eq!(c.ctrl_after_pulse, 0xe004_0000, "case {i}");
+        }
+    }
+    assert_eq!(p.debugctrl_restored, 0);
+    assert_eq!(p.addr_restored, 0x23f);
+    assert_eq!(p.rd2_restored, 1);
+    assert_eq!(p.en_sw_restored, 1);
+    assert_eq!(p.priv2_restored, 0);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert_eq!(p.dsov_final, 1);
+    assert_eq!(p.resense_final, 1);
+    assert_eq!(p.opt0_final, 1);
+    assert_eq!(p.opt1_final, 1);
+    assert_eq!(p.stat0_final, 1);
+    assert_eq!(p.stat1_final, 1);
+    assert!(p.restored_ok);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    let allowed = [
+        cf::ADA_FUSE_DEBUGCTRL,
+        cf::ADA_FUSE_ADDR,
+        cf::ADA_FUSE_FUSETIME_RD2,
+        cf::ADA_FUSE_PRIV2INTFC,
+        cf::ADA_FUSE_EN_SW_OVERRIDE,
+        cf::ADA_TPC_OPT_DISABLE_BASE,
+        cf::ADA_TPC_OPT_DISABLE_BASE + 4,
+    ];
+    assert!(
+        hw.writes.iter().all(|&(off, _)| allowed.contains(&off)),
+        "unexpected register write in P2T probe"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_midcmd_probe_injects_only_commands_or_wdata_staging_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSEWDATA_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, 1);
+    hw.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+    hw.mmio.insert(cf::SWIFF_CANARY_REG, 0xc0de_3001);
+    let report = run_tpc_edit_ga102_midcmd_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_midcmd_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.entry_rd2, 1);
+    assert_eq!(p.rd2_write, cf::GA10X_TOCTOU_RD2);
+    assert_eq!(p.rd2_rb, cf::GA10X_TOCTOU_RD2);
+    assert_eq!(p.entry_canary, 0xc0de_3001);
+    assert_eq!(p.entry_fuserdata, 0);
+    assert_eq!(p.case_count, 6);
+    assert!(!p.positive_seen);
+
+    let expected_kinds = [1u32, 2, 3, 1, 2, 3];
+    for i in 0..6 {
+        let c = p.cases[i];
+        assert!(c.triggered, "case {i}");
+        assert!(c.injected, "case {i}");
+        assert_eq!(c.kind, expected_kinds[i], "case {i}");
+        assert_eq!(c.at_state7, i >= 3, "case {i}");
+        if i < 3 {
+            assert_eq!(c.inject_state, 5, "case {i}");
+            assert_eq!(c.inject_poll, 1, "case {i}");
+        } else {
+            assert_eq!(c.inject_state, 7, "case {i}");
+            assert_eq!(c.inject_poll, 24, "case {i}");
+        }
+        assert_eq!(c.states_mask & 0x1f0, 0x1f0, "case {i}");
+        assert_eq!(c.dsov_end, 1, "case {i}");
+        assert_eq!(c.resense_end, 1, "case {i}");
+        assert_eq!(c.opt0_end, 1, "case {i}");
+        assert_eq!(c.opt1_end, 1, "case {i}");
+        assert_eq!(c.stat0_end, 1, "case {i}");
+        assert_eq!(c.stat1_end, 1, "case {i}");
+        assert_eq!(c.ctrl_end, 0xe004_0000, "case {i}");
+        assert_eq!(c.canary_end, 0xc0de_3001, "case {i}");
+        // CMD_READ fills FUSERDATA with the fake row value and it persists
+        // across later cases; later reads of FUSERDATA therefore stay non-zero.
+        assert_eq!(c.fuserdata_end, 0x1234_5678, "case {i}");
+        if c.kind == 1 {
+            assert_eq!(c.fuserdata_after_inject, 0x1234_5678, "case {i}");
+        }
+        assert!(!c.saw_dsov_zero, "case {i}");
+        assert!(!c.saw_opt_zero, "case {i}");
+        assert!(!c.saw_stat_zero, "case {i}");
+        assert!(!c.saw_canary_changed, "case {i}");
+        assert!(!c.timed_out, "case {i}");
+        assert!(!c.positive, "case {i}");
+        if c.kind == 3 {
+            assert_eq!(c.wdata_end, cf::SWIFF_STAGEA_CANARY_OP, "case {i}");
+        } else {
+            assert_eq!(c.wdata_end, 0, "case {i}");
+        }
+    }
+
+    assert_eq!(p.debugctrl_restored, 0);
+    assert_eq!(p.addr_restored, 0x23f);
+    assert_eq!(p.rd2_restored, 1);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert_eq!(p.dsov_final, 1);
+    assert_eq!(p.resense_final, 1);
+    assert_eq!(p.opt0_final, 1);
+    assert_eq!(p.opt1_final, 1);
+    assert_eq!(p.stat0_final, 1);
+    assert_eq!(p.stat1_final, 1);
+    assert_eq!(p.fuserdata_final, 0x1234_5678);
+    assert_eq!(p.canary_final, 0xc0de_3001);
+    assert_eq!(p.wdata_final, 0);
+    assert!(p.restored_ok);
+
+    // FUSEWDATA staging is allowed but no CMD_WRITE or target write may occur.
+    assert!(hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    let allowed = [
+        cf::ADA_FUSE_DEBUGCTRL,
+        cf::ADA_FUSE_ADDR,
+        cf::ADA_FUSE_FUSETIME_RD2,
+        cf::ADA_FUSE_WDATA,
+        cf::ADA_FUSE_CTRL,
+    ];
+    assert!(
+        hw.writes.iter().all(|&(off, _)| allowed.contains(&off)),
+        "unexpected register write in mid-sense command probe"
+    );
+    assert!(
+        hw.writes.iter().all(|&(off, value)| {
+            off != cf::ADA_FUSE_CTRL
+                || value == cf::ADA_FUSE_CMD_READ
+                || value == cf::FUSE_CTRL_CMD_SENSE_CTRL
+                || value == 0
+        }),
+        "only CMD_READ, CMD_SENSE_CTRL, or drain-to-idle writes are permitted"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_r21_probe_steps_a_to_e_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_RECONFIG_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_FUSETIME_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_CLAMP_EN_RESET_CONTROL_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD1, 0x0001_0101);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, 1);
+    hw.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+    hw.mmio.insert(cf::GA10X_FUSE_OPT_IST_DISABLE_DEBUG_FEATURES, 1);
+    hw.mmio.insert(cf::GA10X_FUSE_OPT_IST_DISABLE, 1);
+    hw.mmio.insert(cf::GA10X_FUSE_OPT_IST_PRI_FILLER_WR_SECURE, 1);
+    hw.mmio.insert(cf::GA10X_FUSE_DISABLE_EXTEND_OPT_TPC_GPC0, 0);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR, 0);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL, 0x3000_0711);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR_SCPM_MON, 0);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR_POD_CTRL, 0);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR_POD_MON, 0x0402_ab21);
+
+    let report = run_tpc_edit_ga102_r21_probe(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_r21_probe;
+    assert!(p.ran);
+    assert!(p.gate_ready);
+    assert_eq!(p.resense_case_count, 3);
+    assert_eq!(p.d1_rd1_rb, 0x0001_0001);
+    assert_eq!(p.d1_row127_ok, [true, true, true]);
+    assert_eq!(p.d2_rd2_rb, cf::GA10X_TOCTOU_RD2);
+    assert!(p.s7_injected);
+    assert_eq!(p.s7_attempts, 1);
+    assert!(p.scpm_ran);
+    assert_eq!(p.scpm_after_clr, 0x3000_0710);
+    assert_eq!(p.scpm_restored, 0x3000_0711);
+    assert_eq!(p.dis_ext0_before, 0);
+    assert_eq!(p.dis_ext0_wr1_rb, 1);
+    assert_eq!(p.dis_ext0_restored, 0);
+    assert_eq!(p.debugctrl_restored, 0);
+    assert_eq!(p.addr_restored, 0x23f);
+    assert_eq!(p.rd1_restored, 0x0001_0101);
+    assert_eq!(p.rd2_restored, 1);
+    assert_eq!(p.ctrl_final, 0xe004_0000);
+    assert_eq!(p.dsov_final, 1);
+    assert_eq!(p.opt0_final, 1);
+    assert_eq!(p.opt1_final, 1);
+    assert!(!p.positive_seen);
+    assert!(p.restored_ok);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    assert!(
+        !hw.writes
+            .iter()
+            .any(|&(off, _)| off == cf::GA10X_FUSE_SECURITY_MONITOR_POD_CTRL
+                || off == cf::GA10X_FUSE_CLAMP_EN_RESET_CONTROL),
+        "Steps A..E must never write POD_CTRL or CLAMP_EN_RESET_CONTROL"
+    );
+    assert!(
+        hw.writes.iter().all(|&(off, val)| {
+            off != cf::GA10X_FUSE_SECURITY_MONITOR_SCPM_CTRL || (val & (1u32 << 31)) == 0
+        }),
+        "SCPM_CTRL bit 31 (FAULT_OVERRIDE_VALUE) must never be set"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_r21_clamp_step_toggles_and_restores() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::GA10X_FUSE_CLAMP_EN_RESET_CONTROL_PLM, 0xffff_ffff);
+    hw.mmio.insert(cf::GA10X_FUSE_CLAMP_EN_RESET_CONTROL, 1);
+    hw.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR, 0);
+
+    let c = cf::run_ga10x_r21_clamp_step(&mut hw);
+    assert!(c.ran);
+    assert_eq!(c.clamp_before, 1);
+    assert_eq!(c.clamp_after_wr0, 0);
+    assert!(c.target_attempted);
+    assert_eq!(c.opt0_wr0_rb, 1);
+    assert_eq!(c.opt1_wr0_rb, 1);
+    assert_eq!(c.clamp_restored, 1);
+    assert_eq!(c.ctrl_final, 0xe004_0000);
+    assert_eq!(c.dsov_final, 1);
+    assert!(!c.positive);
+    assert!(c.restored_ok);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    let allowed = [
+        cf::GA10X_FUSE_CLAMP_EN_RESET_CONTROL,
+        cf::ADA_TPC_OPT_DISABLE_BASE,
+        cf::ADA_TPC_OPT_DISABLE_BASE + 4,
+    ];
+    assert!(
+        hw.writes.iter().all(|&(off, _)| allowed.contains(&off)),
+        "unexpected register write in Step F clamp step"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_r22_recon_reads_all_blocks_and_bitbangs_pmbus_ro() {
+    struct FakeI2c2Host {
+        inner: FakeGa102TpcEdit,
+        prev_scl: bool,
+        prev_sda: bool,
+        scl_out: bool,
+        sda_out: bool,
+        ovr_en: bool,
+        slave_sda_low: bool,
+        active: bool,
+        phase: u8, // 0=addr, 1=cmd_or_write, 2=read_tx
+        bit_idx: u8,
+        shift_in: u8,
+        addr7: u8,
+        cmd: u8,
+        tx_bytes: [u8; 2],
+        tx_len: usize,
+        tx_pos: usize,
+        tx_byte: u8,
+        ack_phase: bool,
+        saw_write_payload: bool,
+    }
+    impl FakeI2c2Host {
+        fn new() -> Self {
+            let mut inner = FakeGa102TpcEdit::new(false, false, false);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_PLM, 0xffff_ffff);
+            inner.mmio.insert(cf::GA10X_PMGR_SPI_PLM, 0xffff_ffcf);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_BASE, 0x0000_0000);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_BASE + 4, 0x0000_0020);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_BASE + 8, 0x010a_011d);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_OVERRIDE, 0x0000_0033);
+            inner.mmio.insert(cf::GA10X_PJTAG_BASE, 0xbadf_1100);
+            inner.mmio.insert(cf::GA10X_PJTAG_BASE + 0x40, 0xffff_ff8f);
+            inner.mmio.insert(0x0011_8f78, 0xffff_ffff);
+            inner.mmio.insert(0x0011_8f00, 0x0f78_0400);
+            inner.mmio.insert(cf::GA10X_R22_CLK_FUSE_ADDRS[0], 1);
+            inner.mmio.insert(cf::GA10X_R22_CLK_FUSE_ADDRS[2], 1);
+            inner.mmio.insert(cf::GA10X_THERM_VID0_PLM, 0x0000_008f);
+            Self {
+                inner,
+                prev_scl: true,
+                prev_sda: true,
+                scl_out: true,
+                sda_out: true,
+                ovr_en: false,
+                slave_sda_low: false,
+                active: false,
+                phase: 0,
+                bit_idx: 0,
+                shift_in: 0,
+                addr7: 0,
+                cmd: 0,
+                tx_bytes: [0; 2],
+                tx_len: 0,
+                tx_pos: 0,
+                tx_byte: 0,
+                ack_phase: false,
+                saw_write_payload: false,
+            }
+        }
+        fn load_mp2888a_reg(&mut self, cmd: u8) {
+            let (val, len) = match cmd {
+                0x78 => (0x0000u16, 1),
+                0x79 => (0x0000u16, 2),
+                0x01 => (0x0080u16, 1),
+                0x13 => (0x0000u16, 1),
+                0x20 => (0x0000u16, 1),
+                0x21 => (0x01a0u16, 2),
+                0x1f => (0x0080u16, 2),
+                0x24 => (0x0240u16, 2),
+                0x8b => (0x0152u16, 2),
+                0x9b => (0x1234u16, 2),
+                0xbb => (0x0190u16, 2),
+                0xe1 => (0x000au16, 2), // bit4=0 => PWM-VID mode
+                0xe2 => (0x0042u16, 2),
+                _ => (0xffffu16, 2),
+            };
+            let le = val.to_le_bytes();
+            self.tx_bytes = le;
+            self.tx_len = len;
+            self.tx_pos = 0;
+            self.tx_byte = self.tx_bytes[0];
+        }
+        fn step_bus(&mut self, val: u32) {
+            self.ovr_en = (val & 4) != 0;
+            if !self.ovr_en {
+                self.scl_out = true;
+                self.sda_out = true;
+                self.slave_sda_low = false;
+                self.active = false;
+                self.prev_scl = true;
+                self.prev_sda = true;
+                return;
+            }
+            let scl = (val & 1) != 0;
+            let sda = (val & 2) != 0;
+            // Detect START (SDA high->low while SCL high)
+            if self.prev_scl && scl && self.prev_sda && !sda {
+                self.active = true;
+                self.phase = 0;
+                self.bit_idx = 0;
+                self.shift_in = 0;
+                self.ack_phase = false;
+                self.slave_sda_low = false;
+            } else if self.prev_scl && scl && !self.prev_sda && sda {
+                // STOP (SDA low->high while SCL high)
+                self.active = false;
+                self.slave_sda_low = false;
+                self.ack_phase = false;
+            } else if self.active {
+                // Rising edge of SCL: sample master data / master ACK
+                if !self.prev_scl && scl {
+                    if self.phase == 2 {
+                        if self.ack_phase {
+                            // Master ACK (sda==0) -> next byte; NACK -> idle
+                            if !sda && self.tx_pos + 1 < self.tx_len {
+                                self.tx_pos += 1;
+                                self.tx_byte = self.tx_bytes[self.tx_pos];
+                            } else {
+                                self.active = false;
+                            }
+                        }
+                    } else if !self.ack_phase {
+                        self.shift_in = (self.shift_in << 1) | if sda { 1 } else { 0 };
+                        self.bit_idx += 1;
+                    }
+                }
+                // Falling edge of SCL: update slave SDA drive
+                if self.prev_scl && !scl {
+                    if self.phase == 2 {
+                        if self.ack_phase {
+                            self.ack_phase = false;
+                            self.bit_idx = 0;
+                            if self.active {
+                                self.slave_sda_low = (self.tx_byte & 0x80) == 0;
+                            } else {
+                                self.slave_sda_low = false;
+                            }
+                        } else {
+                            self.bit_idx += 1;
+                            if self.bit_idx < 8 {
+                                self.slave_sda_low =
+                                    ((self.tx_byte >> (7 - self.bit_idx)) & 1) == 0;
+                            } else {
+                                // Release SDA for master ACK/NACK
+                                self.slave_sda_low = false;
+                                self.ack_phase = true;
+                            }
+                        }
+                    } else if self.ack_phase {
+                        self.ack_phase = false;
+                        self.slave_sda_low = false;
+                        self.bit_idx = 0;
+                        if self.phase == 0 {
+                            let is_read = (self.shift_in & 1) != 0;
+                            self.addr7 = self.shift_in >> 1;
+                            if is_read && (self.addr7 == 0x20 || self.addr7 == 0x40) {
+                                self.phase = 2;
+                                self.load_mp2888a_reg(self.cmd);
+                                self.slave_sda_low = (self.tx_byte & 0x80) == 0;
+                            } else if !is_read && self.addr7 == 0x20 {
+                                self.phase = 1;
+                            } else {
+                                self.active = false;
+                            }
+                        } else if self.phase == 1 {
+                            self.cmd = self.shift_in;
+                            // Any second data byte after cmd would be a VRM write!
+                            self.phase = 3;
+                        } else if self.phase == 3 {
+                            self.saw_write_payload = true;
+                        }
+                        self.shift_in = 0;
+                    } else if self.bit_idx == 8 {
+                        self.ack_phase = true;
+                        let ack = if self.phase == 0 {
+                            let a = self.shift_in >> 1;
+                            a == 0x20 || a == 0x40
+                        } else {
+                            self.addr7 == 0x20
+                        };
+                        self.slave_sda_low = ack;
+                    }
+                }
+            }
+            self.scl_out = scl;
+            self.sda_out = sda;
+            self.prev_scl = scl;
+            self.prev_sda = sda;
+        }
+    }
+    impl cf::MmioIo for FakeI2c2Host {
+        fn read32(&mut self, offset: u32) -> u32 {
+            if offset == cf::GA10X_PMGR_I2C2_OVERRIDE {
+                let scl_in = if self.scl_out { 0x10 } else { 0 };
+                let sda_in = if self.sda_out && !self.slave_sda_low {
+                    0x20
+                } else {
+                    0
+                };
+                let low = (if self.ovr_en { 4 } else { 0 })
+                    | (if self.sda_out { 2 } else { 0 })
+                    | (if self.scl_out { 1 } else { 0 });
+                return low | scl_in | sda_in;
+            }
+            self.inner.read(offset)
+        }
+        fn write32(&mut self, offset: u32, value: u32) {
+            if offset == cf::GA10X_PMGR_I2C2_OVERRIDE {
+                self.inner.writes.push((offset, value));
+                self.step_bus(value);
+                return;
+            }
+            self.inner.write(offset, value);
+        }
+    }
+    impl cf::CmpIo for FakeI2c2Host {
+        fn config_read(&mut self, _target: cf::PciTarget, _offset: u8) -> u32 {
+            u32::MAX
+        }
+        fn config_write16(&mut self, _target: cf::PciTarget, _offset: u8, _value: u16) -> bool {
+            false
+        }
+        fn delay_us(&mut self, _microseconds: u32) {}
+    }
+
+    let mut hw = FakeI2c2Host::new();
+    let report = run_tpc_edit_ga102_r22_recon(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_r22_recon;
+    assert!(p.ran);
+    assert_eq!(p.clk_fuses[0], 1);
+    assert_eq!(p.clk_fuses[2], 1);
+    assert_eq!(p.pjtag_words[0], 0xbadf_1100);
+    assert_eq!(p.pjtag_words[16], 0xffff_ff8f);
+    assert_eq!(p.sci_plm_f78, 0xffff_ffff);
+    assert!(p.i2c_scan_ran);
+    assert!(p.i2c_bus_controllable);
+    assert_eq!(p.i2c_acked_count, 2);
+    assert_eq!(p.i2c_acked_addrs[0], 0x20);
+    assert_eq!(p.i2c_acked_addrs[1], 0x40);
+    assert_eq!(p.pmbus_count, 1);
+    let s = p.pmbus[0];
+    assert_eq!(s.addr7, 0x20);
+    assert_eq!(s.ok_mask, 0x1fff);
+    assert_eq!(s.operation, 0x80);
+    assert_eq!(s.write_protect, 0x00);
+    assert_eq!(s.vout_command, 0x01a0);
+    assert_eq!(s.vout_min, 0x0080);
+    assert_eq!(s.vout_max, 0x0240);
+    assert_eq!(s.read_vout, 0x0152);
+    assert_eq!(s.mfr_revision, 0x1234);
+    assert_eq!(s.mfr_vboot, 0x0190);
+    assert_eq!(s.mfr_vr_cfg1, 0x000a);
+    assert_eq!(s.mfr_vr_cfg2, 0x0042);
+    assert_eq!(p.i2c_ovr_restored & 0x07, 0x03);
+    assert!(p.restored_ok);
+    assert!(!hw.saw_write_payload, "ZERO PMBus data writes permitted!");
+    assert!(!hw.inner.wrote_wdata);
+    assert!(!hw.inner.wrote_cmd_write);
+    assert!(
+        hw.inner
+            .writes
+            .iter()
+            .all(|&(off, _)| off == cf::GA10X_PMGR_I2C2_OVERRIDE),
+        "Round-22 recon must write ONLY PMGR_I2C2_OVERRIDE"
+    );
+}
+
+#[test]
+fn tpc_edit_ga102_r23_vrmwr_tests_pwmvid_shadow_write_and_refuses_pmbus_mode() {
+    struct FakeR23I2cHost {
+        inner: FakeGa102TpcEdit,
+        prev_scl: bool,
+        prev_sda: bool,
+        scl_out: bool,
+        sda_out: bool,
+        ovr_en: bool,
+        slave_sda_low: bool,
+        active: bool,
+        phase: u8, // 0=addr, 1=cmd, 2=read_tx, 3=wr_lo, 4=wr_hi
+        bit_idx: u8,
+        shift_in: u8,
+        addr7: u8,
+        cmd: u8,
+        wr_lo: u8,
+        tx_bytes: [u8; 2],
+        tx_len: usize,
+        tx_pos: usize,
+        tx_byte: u8,
+        ack_phase: bool,
+        cfg1_25: u16,
+        cfg1_27: u16,
+        vcmd_25: u16,
+        vcmd_27: u16,
+        forbidden_writes: Vec<(u8, u8)>,
+    }
+    impl FakeR23I2cHost {
+        fn new(cfg1_25: u16, cfg1_27: u16) -> Self {
+            let mut inner = FakeGa102TpcEdit::new(false, false, false);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_PLM, 0xffff_ffff);
+            inner.mmio.insert(cf::GA10X_PMGR_I2C2_OVERRIDE, 0x0000_0033);
+            Self {
+                inner,
+                prev_scl: true,
+                prev_sda: true,
+                scl_out: true,
+                sda_out: true,
+                ovr_en: false,
+                slave_sda_low: false,
+                active: false,
+                phase: 0,
+                bit_idx: 0,
+                shift_in: 0,
+                addr7: 0,
+                cmd: 0,
+                wr_lo: 0,
+                tx_bytes: [0; 2],
+                tx_len: 0,
+                tx_pos: 0,
+                tx_byte: 0,
+                ack_phase: false,
+                cfg1_25,
+                cfg1_27,
+                vcmd_25: 0x007e,
+                vcmd_27: 0x007e,
+                forbidden_writes: Vec::new(),
+            }
+        }
+        fn load_reg(&mut self, addr7: u8, cmd: u8) {
+            let (val, len) = match (addr7, cmd) {
+                (0x25, 0xe1) => (self.cfg1_25, 2),
+                (0x27, 0xe1) => (self.cfg1_27, 2),
+                (0x25, 0x21) => (self.vcmd_25, 2),
+                (0x27, 0x21) => (self.vcmd_27, 2),
+                (_, 0x8b) => (0x02efu16, 2),
+                (_, 0x13) => (0x0063u16, 1),
+                (_, 0x40) => (0x00f0u16, 2),
+                (_, 0x44) => (0x0028u16, 2),
+                (_, 0x45) => (0x0080u16, 1),
+                (_, 0x79) => (0x2c02u16, 2),
+                _ => (0xffffu16, 2),
+            };
+            self.tx_bytes = val.to_le_bytes();
+            self.tx_len = len;
+            self.tx_pos = 0;
+            self.tx_byte = self.tx_bytes[0];
+        }
+        fn step_bus(&mut self, val: u32) {
+            self.ovr_en = (val & 4) != 0;
+            if !self.ovr_en {
+                self.scl_out = true;
+                self.sda_out = true;
+                self.slave_sda_low = false;
+                self.active = false;
+                self.prev_scl = true;
+                self.prev_sda = true;
+                return;
+            }
+            let scl = (val & 1) != 0;
+            let sda = (val & 2) != 0;
+            if self.prev_scl && scl && self.prev_sda && !sda {
+                self.active = true;
+                self.phase = 0;
+                self.bit_idx = 0;
+                self.shift_in = 0;
+                self.ack_phase = false;
+                self.slave_sda_low = false;
+            } else if self.prev_scl && scl && !self.prev_sda && sda {
+                self.active = false;
+                self.slave_sda_low = false;
+                self.ack_phase = false;
+            } else if self.active {
+                if !self.prev_scl && scl {
+                    if self.phase == 2 {
+                        if self.ack_phase {
+                            if !sda && self.tx_pos + 1 < self.tx_len {
+                                self.tx_pos += 1;
+                                self.tx_byte = self.tx_bytes[self.tx_pos];
+                            } else {
+                                self.active = false;
+                            }
+                        }
+                    } else if !self.ack_phase {
+                        self.shift_in = (self.shift_in << 1) | if sda { 1 } else { 0 };
+                        self.bit_idx += 1;
+                    }
+                }
+                if self.prev_scl && !scl {
+                    if self.phase == 2 {
+                        if self.ack_phase {
+                            self.ack_phase = false;
+                            self.bit_idx = 0;
+                            self.slave_sda_low = self.active && (self.tx_byte & 0x80) == 0;
+                        } else {
+                            self.bit_idx += 1;
+                            if self.bit_idx < 8 {
+                                self.slave_sda_low =
+                                    ((self.tx_byte >> (7 - self.bit_idx)) & 1) == 0;
+                            } else {
+                                self.slave_sda_low = false;
+                                self.ack_phase = true;
+                            }
+                        }
+                    } else if self.ack_phase {
+                        self.ack_phase = false;
+                        self.slave_sda_low = false;
+                        self.bit_idx = 0;
+                        match self.phase {
+                            0 => {
+                                let is_read = (self.shift_in & 1) != 0;
+                                self.addr7 = self.shift_in >> 1;
+                                if is_read && (self.addr7 == 0x25 || self.addr7 == 0x27) {
+                                    self.phase = 2;
+                                    self.load_reg(self.addr7, self.cmd);
+                                    self.slave_sda_low = (self.tx_byte & 0x80) == 0;
+                                } else if !is_read && (self.addr7 == 0x25 || self.addr7 == 0x27) {
+                                    self.phase = 1;
+                                } else {
+                                    self.active = false;
+                                }
+                            }
+                            1 => {
+                                self.cmd = self.shift_in;
+                                self.phase = 3;
+                            }
+                            3 => {
+                                self.wr_lo = self.shift_in;
+                                self.phase = 4;
+                            }
+                            4 => {
+                                let word = u16::from_le_bytes([self.wr_lo, self.shift_in]);
+                                if self.cmd == 0x21 && self.addr7 == 0x25 {
+                                    self.vcmd_25 = word;
+                                } else if self.cmd == 0x21 && self.addr7 == 0x27 {
+                                    self.vcmd_27 = word;
+                                } else {
+                                    self.forbidden_writes.push((self.addr7, self.cmd));
+                                }
+                                self.active = false;
+                            }
+                            _ => self.active = false,
+                        }
+                        self.shift_in = 0;
+                    } else if self.bit_idx == 8 {
+                        self.ack_phase = true;
+                        let ack = if self.phase == 0 {
+                            let a = self.shift_in >> 1;
+                            a == 0x25 || a == 0x27
+                        } else {
+                            self.addr7 == 0x25 || self.addr7 == 0x27
+                        };
+                        self.slave_sda_low = ack;
+                    }
+                }
+            }
+            self.scl_out = scl;
+            self.sda_out = sda;
+            self.prev_scl = scl;
+            self.prev_sda = sda;
+        }
+    }
+    impl cf::MmioIo for FakeR23I2cHost {
+        fn read32(&mut self, offset: u32) -> u32 {
+            if offset == cf::GA10X_PMGR_I2C2_OVERRIDE {
+                let scl_in = if self.scl_out { 0x10 } else { 0 };
+                let sda_in = if self.sda_out && !self.slave_sda_low {
+                    0x20
+                } else {
+                    0
+                };
+                let low = (if self.ovr_en { 4 } else { 0 })
+                    | (if self.sda_out { 2 } else { 0 })
+                    | (if self.scl_out { 1 } else { 0 });
+                return low | scl_in | sda_in;
+            }
+            self.inner.read(offset)
+        }
+        fn write32(&mut self, offset: u32, value: u32) {
+            if offset == cf::GA10X_PMGR_I2C2_OVERRIDE {
+                self.inner.writes.push((offset, value));
+                self.step_bus(value);
+                return;
+            }
+            self.inner.write(offset, value);
+        }
+    }
+    impl cf::CmpIo for FakeR23I2cHost {
+        fn config_read(&mut self, _target: cf::PciTarget, _offset: u8) -> u32 {
+            u32::MAX
+        }
+        fn config_write16(&mut self, _target: cf::PciTarget, _offset: u8, _value: u16) -> bool {
+            false
+        }
+        fn delay_us(&mut self, _microseconds: u32) {}
+    }
+
+    // 1) Normal PWM-VID mode on 0x25 (0xc2ea) and 0x27 (0xc2e6): both latch & restore 0x21.
+    let mut hw = FakeR23I2cHost::new(0xc2ea, 0xc2e6);
+    let report = run_tpc_edit_ga102_r23_vrmwr(&mut hw);
+    assert_eq!(report.result, Ok(()));
+    let p = report.ga10x_r23_vrmwr;
+    assert!(p.ran);
+    assert!(p.controllable);
+    assert!(p.restored_ok);
+    for (idx, addr) in [(0, 0x25u8), (1, 0x27u8)] {
+        let s = p.slots[idx];
+        assert_eq!(s.addr7, addr);
+        assert!(s.pre_ok);
+        assert!(!s.pmbus_mode_before);
+        assert!(s.write_attempted);
+        assert!(s.write_acked);
+        assert_eq!(s.vcmd_before, 0x007e);
+        assert_eq!(s.vcmd_test, 0x007c);
+        assert_eq!(s.vcmd_after_wr, 0x007c);
+        assert!(s.write_latched);
+        assert!(s.restore_acked);
+        assert_eq!(s.vcmd_restored, 0x007e);
+        assert_eq!(s.rvout_before, 0x02ef);
+        assert_eq!(s.rvout_after_wr, 0x02ef);
+        assert_eq!(s.rvout_restored, 0x02ef);
+        assert!(s.slot_restored_ok);
+    }
+    assert!(hw.forbidden_writes.is_empty());
+    assert!(
+        hw.inner
+            .writes
+            .iter()
+            .all(|&(off, _)| off == cf::GA10X_PMGR_I2C2_OVERRIDE),
+        "Round-23 must write ONLY PMGR_I2C2_OVERRIDE"
+    );
+
+    // 2) Safety gate: if bit 4 (PMBus mode) is set on 0x25, refuse write!
+    let mut hw2 = FakeR23I2cHost::new(0xc2fa, 0xc2e6);
+    let report2 = run_tpc_edit_ga102_r23_vrmwr(&mut hw2);
+    assert_eq!(report2.result, Ok(()));
+    assert!(!report2.ga10x_r23_vrmwr.slots[0].write_attempted);
+    assert!(report2.ga10x_r23_vrmwr.slots[1].write_attempted);
 }
 
 #[test]
@@ -3590,4 +5268,1698 @@ fn tpc_edit_ga102_refuses_auto_and_closed_gate_zero_write() {
         );
         assert!(hw.writes.is_empty(), "gate {} {:#x}", gate.name, gate.addr);
     }
+}
+
+#[test]
+fn tpc_edit_ga102_sense_probe_runs_controller_probe_and_sense_noop_when_resense_locked() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Err(cf::TpcEditError::ResenseNoEffect));
+    assert!(report.ada_probe.ran);
+    assert_eq!(report.ada_probe.fuse_addr_before, 0x23f);
+    assert_eq!(report.ada_probe.fuse_addr_restored, 0x23f);
+    assert_eq!(report.ada_probe.read_data, 0x1234_5678);
+    assert_eq!(report.ada_probe.zero_read_data, 0);
+    assert_eq!(report.ada_probe.resense_disable, 1);
+    assert_eq!(report.ada_probe.resense_write0_rb, 1);
+    assert_eq!(report.dis_sw_override, 1);
+    assert_eq!(report.shadows_changed_by_sense, 0);
+    assert!(report.fuse_ctrl_sense_polls >= 6);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+    assert!(hw
+        .writes
+        .iter()
+        .all(|&(a, _)| a != cf::ADA_TPC_OPT_DISABLE_BASE && a != cf::ADA_TPC_CTRL_OPT_BASE));
+}
+
+#[test]
+fn tpc_edit_ga102_sense_probe_unlocks_when_sense_clears_dsov_despite_resense_bit() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, true);
+    hw.sense_ignores_resense_bit = true;
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Ok(()));
+    assert!(report.ada_probe.ran);
+    assert_eq!(report.active_tpcs_before, 40);
+    assert_eq!(report.active_tpcs_after, 41);
+    assert_eq!(report.active_sms_after, 82);
+    assert_eq!(report.dis_sw_override, 0);
+    assert_eq!(hw.mmio.get(&cf::ADA_TPC_OPT_DISABLE_BASE), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_OPT_PRIV_SEC_EN), Some(&1));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_OPT_GSP_DEBUG_DIS), Some(&1));
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_unlocks_directly_when_payload_already_cleared_dsov() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS, 0);
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Ok(()));
+    assert!(!report.ada_probe.ran);
+    assert_eq!(report.fuse_ctrl_sense_polls, 0);
+    assert_eq!(report.active_tpcs_before, 40);
+    assert_eq!(report.active_tpcs_after, 41);
+    assert_eq!(report.active_sms_after, 82);
+    assert_eq!(hw.mmio.get(&cf::ADA_TPC_OPT_DISABLE_BASE), Some(&0));
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_l3_prearmed_debugctrl_clears_back_to_zero_on_unlock() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, true);
+    hw.sense_ignores_resense_bit = true;
+    hw.mmio.insert(cf::ADA_FUSE_DEBUGCTRL, cf::FUSE_DEBUGCTRL_SENSE_ZERO);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE, 1);
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Ok(()));
+    assert_eq!(report.debugctrl_before, cf::FUSE_DEBUGCTRL_SENSE_ZERO);
+    assert_eq!(report.debugctrl_after, 0);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_DEBUGCTRL), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE), Some(&1));
+    assert_eq!(report.active_tpcs_after, 41);
+    assert_eq!(report.active_sms_after, 82);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_round5_drains_l3_sense_cmd_and_restores_pre_booter_shadows() {
+    // Simulates L3 payload issuing DEBUGCTRL=0x20 + FUSE_CTRL=3 (CMD_SENSE_CTRL),
+    // leaving CMD=3 in FUSE_CTRL, clearing DSOV=0, and zeroing Row-0 security
+    // shadows before host TPC-EDIT enters. Host must drain CMD=3 -> 0, clear
+    // DEBUGCTRL=0, restore PRIV_SEC_EN/GSP_DEBUG_DIS from pre_booter_shadows,
+    // and then unlock GPC0.TPC0 cleanly.
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    let mut pre_snap = [0u32; cf::FUSE_SHADOW_COUNT];
+    for (i, slot) in pre_snap.iter_mut().enumerate() {
+        *slot = hw.read(cf::ADA_FUSE_SHADOW_START + (i as u32) * 4);
+    }
+    // Simulate completed L3 CMD_SENSE_CTRL state on entry.
+    hw.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0003);
+    hw.mmio.insert(cf::ADA_FUSE_DEBUGCTRL, cf::FUSE_DEBUGCTRL_SENSE_ZERO);
+    hw.mmio.insert(cf::ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS, 0);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_PRIV_SEC_EN, 0);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_GSP_DEBUG_DIS, 0);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_PRIVKEY_ACC_DIS, 0);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SFK_ACC_DIS, 0);
+    hw.row0_zeroed = true;
+
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    let report = cf::run_tpc_edit_with_pre_shadows(
+        &mut hw,
+        &mut shadows,
+        Some(&pre_snap),
+        cf::TpcEditOptions {
+            config: cfg,
+            ga10x_sense_probe: true,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    );
+    assert_eq!(report.result, Ok(()));
+    assert_eq!(report.ada_probe.ctrl_entry_before_drain, 0xe004_0003);
+    assert!(report.ada_probe.ctrl_entry_drained);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_CTRL), Some(&0xe004_0000));
+    assert_eq!(report.debugctrl_after, 0);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_DEBUGCTRL), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_OPT_PRIV_SEC_EN), Some(&1));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_OPT_GSP_DEBUG_DIS), Some(&1));
+    assert_eq!(report.shadows_restored, 2);
+    assert_eq!(report.non_overridable_dropped, 2);
+    assert_eq!(report.active_tpcs_after, 41);
+    assert_eq!(report.active_sms_after, 82);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_round5_probes_rwl_skip_records_and_priv2intfc_and_restores() {
+    // When DSOV stays 1 and host sense is a no-op, the Round-5 controller
+    // probe exercises DEBUGCTRL.RWL (0x2), DEBUGCTRL.SKIP_RECORDS (0x80), and
+    // PRIV2INTFC=1 (0x820028), restores every touched register, and refuses
+    // target writes with ResenseNoEffect.
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::ADA_FUSE_PRIV2INTFC, 0);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SECURE_PRI_SRC_ISO_EN, 1);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SBFE_GA10X, 1);
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Err(cf::TpcEditError::ResenseNoEffect));
+    assert!(report.ada_probe.ran);
+    assert_eq!(report.ada_probe.dbg_rwl_rb, cf::FUSE_DEBUGCTRL_RWL);
+    assert_eq!(report.ada_probe.dbg_skip_rb, cf::FUSE_DEBUGCTRL_SKIP_RECORDS);
+    assert_eq!(report.ada_probe.debugctrl_restored, 0);
+    assert_eq!(report.ada_probe.priv2_wr1_rb, 1);
+    assert_eq!(report.ada_probe.priv2_restored, 0);
+    assert_eq!(report.ada_probe.priv2_dsov_after, 1);
+    assert_eq!(report.ada_probe.pri_src_iso_en, 1);
+    assert_eq!(report.ada_probe.sbfe_ga10x, 1);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_DEBUGCTRL), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_PRIV2INTFC), Some(&0));
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_round5_probe_when_wsec_dbg_blocks_all_debugctrl_writes() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::ADA_FUSE_OPT_SECURE_DEBUGCTRL_WR_SECURE, 1);
+    hw.mmio.insert(cf::ADA_FUSE_PRIV2INTFC, 0);
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Err(cf::TpcEditError::ResenseNoEffect));
+    assert_eq!(report.ada_probe.dbg_rwl_rb, 0);
+    assert_eq!(report.ada_probe.dbg_skip_rb, 0);
+    assert_eq!(report.ada_probe.zero_debugctrl_rb, 0);
+    assert_eq!(report.ada_probe.debugctrl_restored, 0);
+    assert_eq!(report.ada_probe.priv2_restored, 0);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_round6_logs_pre_post_shadow_diffs_and_probes_skip_records_sense() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::ADA_FUSE_PRIV2INTFC, 0);
+    let mut pre_snap = [0u32; cf::FUSE_SHADOW_COUNT];
+    for (i, slot) in pre_snap.iter_mut().enumerate() {
+        *slot = hw.read(cf::ADA_FUSE_SHADOW_START + (i as u32) * 4);
+    }
+    // Simulate an L3 write latching OPT_DEBUG_FEAT_SW_OVR_EN (0x820148) -> 1
+    // while DSOV remains 1.
+    hw.mmio.insert(cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN, 1);
+
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let mut shadows = [0u32; cf::FUSE_SHADOW_COUNT];
+    let report = cf::run_tpc_edit_with_pre_shadows(
+        &mut hw,
+        &mut shadows,
+        Some(&pre_snap),
+        cf::TpcEditOptions {
+            config: cfg,
+            ga10x_sense_probe: true,
+            ga10x_dbg_probe: false,
+            ga10x_reshift_probe: false,
+            ga10x_priv2_probe: false,
+            ga10x_ro_probe: false,
+            ga10x_toctou_probe: false,
+            ga10x_p2t_probe: false,
+            ga10x_midcmd_probe: false,
+            ga10x_r21_probe: false,
+            ga10x_r22_recon: false,
+            ga10x_r23_vrmwr: false,
+        },
+    );
+    assert_eq!(report.result, Err(cf::TpcEditError::ResenseNoEffect));
+    assert_eq!(report.ada_probe.pre_post_diff_count, 1);
+    assert_eq!(
+        report.ada_probe.pre_post_diffs[0].offset,
+        cf::ADA_FUSE_OPT_DEBUG_FEAT_SW_OVR_EN
+    );
+    assert_eq!(report.ada_probe.pre_post_diffs[0].pre, 0);
+    assert_eq!(report.ada_probe.pre_post_diffs[0].after, 1);
+    // SKIP_RECORDS latched, so row 0x124 CMD_READ + SKIP_RECORDS CMD_SENSE_CTRL
+    // + SKIP_RECORDS PRIV2INTFC all ran and restored cleanly.
+    assert_eq!(report.ada_probe.dbg_skip_rb, cf::FUSE_DEBUGCTRL_SKIP_RECORDS);
+    assert!(report.ada_probe.skip_sense_polls >= 6);
+    assert_eq!(report.ada_probe.skip_sense_changed, 0);
+    assert_eq!(report.ada_probe.skip_priv2_wr1_rb, 1);
+    assert_eq!(report.ada_probe.debugctrl_restored, 0);
+    assert_eq!(report.ada_probe.priv2_restored, 0);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_DEBUGCTRL), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_PRIV2INTFC), Some(&0));
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_round7_cleans_l3_skip_rwl_priv2_addr_ovr_and_reads_rir() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::ADA_FUSE_IFF_RECORD, 0x023f_021e);
+    hw.mmio.insert(cf::ADA_FUSE_DEBUGCTRL, 0x82); // SKIP_RECORDS | RWL
+    hw.mmio.insert(cf::ADA_FUSE_ADDR, 0x0);
+    hw.mmio.insert(cf::ADA_FUSE_DATA, 0x09aa_bd17);
+    hw.mmio.insert(cf::ADA_FUSE_PRIV2INTFC, 1);
+    hw.mmio.insert(cf::ADA_TPC_OVR_BASE, 1);
+    hw.mmio.insert(cf::ADA_TPC_OVR_BASE + 4, 1);
+
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Err(cf::TpcEditError::ResenseNoEffect));
+    assert_eq!(report.ada_probe.r7_entry_dbg, 0x82);
+    assert_eq!(report.ada_probe.r7_entry_addr, 0x0);
+    assert_eq!(report.ada_probe.r7_entry_rdata, 0x09aa_bd17);
+    assert_eq!(report.ada_probe.r7_entry_priv2, 1);
+    assert_eq!(report.ada_probe.r7_priv2_cleared, 0);
+    assert_eq!(report.ada_probe.r7_entry_ovr0, 1);
+    assert_eq!(report.ada_probe.r7_entry_ovr1, 1);
+    assert_eq!(report.ada_probe.r7_ovr0_restored, 0);
+    assert_eq!(report.ada_probe.r7_ovr1_restored, 0);
+    assert!(report.ada_probe.r7_rir_read);
+    // Everything cleanly restored before unwinding.
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_DEBUGCTRL), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_PRIV2INTFC), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_ADDR), Some(&0x23f));
+    assert_eq!(hw.mmio.get(&cf::ADA_TPC_OVR_BASE), Some(&0));
+    assert_eq!(hw.mmio.get(&(cf::ADA_TPC_OVR_BASE + 4)), Some(&0));
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+#[test]
+fn tpc_edit_ga102_round8_probes_real_debugctrl_iff_fusetiming_and_quadro_reversibly() {
+    let mut hw = FakeGa102TpcEdit::new(false, false, false);
+    hw.mmio.insert(cf::ADA_FUSE_IFF_RECORD, 0x023f_021e);
+    hw.mmio.insert(cf::ADA_FUSE_DEBUGCTRL, 0x0001_f89d);
+    hw.mmio.insert(cf::GA10X_FUSE_IFF_SW_FUSING, 1);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD1, 0);
+    hw.mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, 0);
+    hw.mmio.insert(cf::GA10X_FUSE_SECURITY_MONITOR, 0);
+    hw.mmio.insert(cf::GA10X_FEAT_OVR_QUADRO, 0x0100_0180);
+    hw.mmio.insert(cf::GA10X_FEAT_READOUT_0, 0x0000_0233);
+
+    let cfg = cf::parse_tpc_edit_config(Some(b"GPC0.TPC0"), None).unwrap();
+    let report = run_tpc_edit_ga102_sense_probe(&mut hw, cfg);
+    assert_eq!(report.result, Err(cf::TpcEditError::ResenseNoEffect));
+    assert_eq!(report.ada_probe.r7_entry_dbg, 0x0001_f89d);
+    assert_eq!(report.ada_probe.r8_entry_iff_sw, 1);
+    assert_eq!(report.ada_probe.r8_entry_rd1, 0);
+    assert_eq!(report.ada_probe.r8_entry_rd2, 0);
+    assert_eq!(report.ada_probe.r8_entry_quadro, 0x0100_0180);
+    assert_eq!(report.ada_probe.r8_entry_readout0, 0x0000_0233);
+    assert_eq!(report.ada_probe.r8_pl0_iff_sw_rb, 1);
+    assert_eq!(
+        report.ada_probe.r8_pl0_rd1_zero_rb,
+        cf::GA10X_FUSETIME_RD1_STOCK
+    );
+    assert_eq!(
+        report.ada_probe.r8_pl0_rd2_zero_rb,
+        cf::GA10X_FUSETIME_RD2_STOCK
+    );
+    assert_eq!(report.ada_probe.r8_quadro_wr_rb, cf::GA10X_QUADRO_UNLOCK_TEST);
+    assert_eq!(report.ada_probe.r8_quadro_restored, 0x0100_0180);
+    // Clean restoration of every probed register.
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_DEBUGCTRL), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::GA10X_FUSE_IFF_SW_FUSING), Some(&0));
+    assert_eq!(
+        hw.mmio.get(&cf::ADA_FUSE_FUSETIME_RD1),
+        Some(&cf::GA10X_FUSETIME_RD1_STOCK)
+    );
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_FUSETIME_RD2), Some(&cf::GA10X_FUSETIME_RD2_STOCK));
+    assert_eq!(hw.mmio.get(&cf::GA10X_FEAT_OVR_QUADRO), Some(&0x0100_0180));
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_cmd_write);
+}
+
+// ---- Round 10 GA102 TEST-SWIFF-CANARY unit tests ---------------------------
+
+const STOCK_3080TI_IFF_ROWS: [u32; cf::SWIFF_STOCK_COUNT] = [
+    0x0122_673d, 0x0000_0000, // WRITE_IMM 0x122670 <= 0x0
+    0x0118_38bd, 0x0004_4b8f, // WRITE_IMM 0x118388 <= 0x44b8f
+    0x0118_39fd, 0x0000_0000, // WRITE_IMM 0x11839c <= 0x0
+    0x0118_38fd, 0x0004_8b8f, // WRITE_IMM 0x11838c <= 0x48b8f
+    0x0118_3a3d, 0x0000_0000, // WRITE_IMM 0x1183a0 <= 0x0
+    0x000e_20bd, 0x0000_2001, // WRITE_IMM 0x00e208 <= 0x2001
+    0x0021_06bd, 0x0000_ef8f, // WRITE_IMM 0x021068 <= 0xef8f
+    0x0137_09bc, 0x077f_ffff, 0x7000_0000, // RMW 0x137098
+    0x0137_0bfd, 0x0000_0006, // WRITE_IMM 0x1370bc <= 0x6
+    0x0137_09bc, 0xfeff_ffff, 0x0100_0000, // RMW 0x137098
+    0x008c_2c3c, 0xff7f_dffb, 0x0080_2004, // RMW 0x08c2c0
+    0x0000_20fc, 0xdfff_fff3, 0x2000_000c, // RMW 0x00020c
+    0x0137_09bd, 0x7100_0000, // WRITE_IMM 0x137098 <= 0x71000000
+    0x0122_67fd, 0x0000_0040, // WRITE_IMM 0x12267c <= 0x40
+    0x0001_2e3d, 0x0000_0001, // WRITE_IMM 0x0012e0 <= 0x1
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FakeSwiffMode {
+    BlockedAtDsov1,
+    LiveOrder1,
+    LiveOrder2CorruptSlot550,
+    /// Models the GA102 behavior the full-window probe exists to test:
+    /// a single staged word is not visible to CMD_READ, but a completely
+    /// populated SRAM window is, and IFF_SW_FUSING stays latched at 1.
+    FullWindowOnly,
+}
+
+struct FakeGa102Swiff {
+    mmio: BTreeMap<u32, u32>,
+    otp_rows: BTreeMap<u32, u32>,
+    sram_rows: BTreeMap<u32, u32>,
+    mode: FakeSwiffMode,
+    wrote_cmd_write: bool,
+    wrote_ps18: bool,
+    flr_count: u32,
+    writes: Vec<(u32, u32)>,
+}
+
+impl FakeGa102Swiff {
+    const FUSEPS18_CTRL: u32 = 0x0011_802c;
+
+    fn new(mode: FakeSwiffMode) -> Self {
+        let mut mmio = BTreeMap::new();
+        mmio.insert(0, 0xb720_00a1); // GA102
+        mmio.insert(cf::SWIFF_PLM_E0, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_PLM_F4, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_PLM_F8, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_PLM_FC, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_FEAT_PLM, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_FEAT_SS0, cf::SS0_FULL);
+        mmio.insert(cf::SWIFF_FEAT_SS1, cf::SS1_FULL);
+        mmio.insert(cf::GA10X_FEAT_OVR_QUADRO, cf::GA10X_QUADRO_UNLOCK_TEST);
+        mmio.insert(cf::GA10X_FEAT_READOUT_0, 0x0000_0300);
+        mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+        mmio.insert(cf::ADA_FUSE_ADDR, cf::SWIFF_STOCK_LAST);
+        mmio.insert(cf::ADA_FUSE_DATA, 1);
+        mmio.insert(cf::ADA_FUSE_WDATA, 0);
+        mmio.insert(cf::ADA_FUSE_EN_SW_OVERRIDE, 1);
+        mmio.insert(cf::ADA_FUSE_IFF_RECORD, cf::SWIFF_STOCK_IFF_RECORD);
+        mmio.insert(cf::ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS, 1);
+        mmio.insert(cf::GA10X_FUSE_IFF_SW_FUSING, 0);
+        mmio.insert(cf::ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, 1);
+        mmio.insert(cf::ADA_TPC_OPT_DISABLE_BASE, 1);
+        mmio.insert(cf::ADA_TPC_OPT_DISABLE_BASE + 4, 1);
+        mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE, 1);
+        mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE + 4, 1);
+        mmio.insert(cf::SWIFF_CANARY_REG, 0xc0de_1010);
+
+        let mut otp_rows = BTreeMap::new();
+        for (i, &w) in STOCK_3080TI_IFF_ROWS.iter().enumerate() {
+            otp_rows.insert(cf::SWIFF_STOCK_START + i as u32, w);
+        }
+        Self {
+            mmio,
+            otp_rows,
+            sram_rows: BTreeMap::new(),
+            mode,
+            wrote_cmd_write: false,
+            wrote_ps18: false,
+            flr_count: 0,
+            writes: Vec::new(),
+        }
+    }
+
+    fn sram_live(&self) -> bool {
+        self.mode != FakeSwiffMode::BlockedAtDsov1
+            && (self.mode != FakeSwiffMode::FullWindowOnly
+                || self.sram_rows.len() >= cf::SWIFF_R24_STAGEA_COUNT)
+    }
+
+    fn simulate_flr_replay(&mut self) -> bool {
+        self.flr_count += 1;
+        // Volatile canary register resets to 0 on FLR before IFF replays.
+        self.mmio.insert(cf::SWIFF_CANARY_REG, 0);
+        let en_sw = *self.mmio.get(&cf::ADA_FUSE_EN_SW_OVERRIDE).unwrap_or(&0);
+        let iff = *self.mmio.get(&cf::ADA_FUSE_IFF_RECORD).unwrap_or(&0);
+        let start = iff & 0x3ff;
+        let last = (iff >> 16) & 0x3ff;
+        let mut r = start;
+        while r <= last {
+            let w = if en_sw != 0 && self.sram_live() {
+                *self.sram_rows.get(&r).unwrap_or(&0)
+            } else {
+                *self.otp_rows.get(&r).unwrap_or(&0)
+            };
+            let op = cf::swiff_decode_op(w);
+            let addr = cf::swiff_decode_addr(w);
+            if op == 0x3d && r + 1 <= last {
+                let val = if en_sw != 0 && self.sram_live() {
+                    *self.sram_rows.get(&(r + 1)).unwrap_or(&0)
+                } else {
+                    *self.otp_rows.get(&(r + 1)).unwrap_or(&0)
+                };
+                self.mmio.insert(addr, val);
+                if addr == cf::ADA_TPC_OPT_DISABLE_BASE {
+                    self.mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE, val);
+                }
+                if addr == cf::ADA_TPC_OPT_DISABLE_BASE + 4 {
+                    self.mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE + 4, val);
+                }
+                r += 2;
+            } else if op == 0x3c && r + 2 <= last {
+                r += 3;
+            } else {
+                r += 1;
+            }
+        }
+        true
+    }
+}
+
+impl cf::MmioIo for FakeGa102Swiff {
+    fn read32(&mut self, offset: u32) -> u32 {
+        *self.mmio.get(&offset).unwrap_or(&0)
+    }
+
+    fn write32(&mut self, offset: u32, value: u32) {
+        self.writes.push((offset, value));
+        if offset == Self::FUSEPS18_CTRL {
+            self.wrote_ps18 = true;
+        }
+        if offset == cf::ADA_FUSE_CTRL {
+            if (value & cf::FUSE_CTRL_CMD_MASK) == FUSE_CTRL_CMD_WRITE {
+                self.wrote_cmd_write = true;
+            }
+            if value == cf::ADA_FUSE_CMD_READ {
+                let row = *self.mmio.get(&cf::ADA_FUSE_ADDR).unwrap_or(&0) & 0x3ff;
+                let en_sw = *self.mmio.get(&cf::ADA_FUSE_EN_SW_OVERRIDE).unwrap_or(&0);
+                let val = if en_sw != 0 && self.sram_live() {
+                    *self.sram_rows.get(&row).unwrap_or(&0)
+                } else {
+                    *self.otp_rows.get(&row).unwrap_or(&0)
+                };
+                self.mmio.insert(cf::ADA_FUSE_DATA, val);
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+                return;
+            }
+            self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+            return;
+        }
+        if offset == cf::GA10X_FUSE_IFF_SW_FUSING {
+            if value == 1 && self.mode == FakeSwiffMode::FullWindowOnly {
+                let row = *self.mmio.get(&cf::ADA_FUSE_ADDR).unwrap_or(&0) & 0x3ff;
+                let wdata = *self.mmio.get(&cf::ADA_FUSE_WDATA).unwrap_or(&0);
+                self.sram_rows.insert(row, wdata);
+                // GA102 keeps the strobe latched; the probe must clear it after
+                // the whole window has been written.
+                self.mmio.insert(offset, 1);
+                return;
+            }
+            if value == 1 && self.mode == FakeSwiffMode::LiveOrder1 {
+                let row = *self.mmio.get(&cf::ADA_FUSE_ADDR).unwrap_or(&0) & 0x3ff;
+                let wdata = *self.mmio.get(&cf::ADA_FUSE_WDATA).unwrap_or(&0);
+                self.sram_rows.insert(row, wdata);
+                // Hardware auto-clears strobe on completion in Order 1.
+                self.mmio.insert(offset, 0);
+                return;
+            }
+            self.mmio.insert(offset, value & 1);
+            return;
+        }
+        if offset == cf::ADA_FUSE_WDATA {
+            self.mmio.insert(offset, value);
+            let strobe = *self.mmio.get(&cf::GA10X_FUSE_IFF_SW_FUSING).unwrap_or(&0);
+            if strobe == 1 && self.mode == FakeSwiffMode::LiveOrder2CorruptSlot550 {
+                let row = *self.mmio.get(&cf::ADA_FUSE_ADDR).unwrap_or(&0) & 0x3ff;
+                let store = if row == 550 { value ^ 0xdead } else { value };
+                self.sram_rows.insert(row, store);
+            }
+            return;
+        }
+        self.mmio.insert(offset, value);
+    }
+}
+
+impl cf::CmpIo for FakeGa102Swiff {
+    fn config_read(&mut self, _target: cf::PciTarget, _offset: u8) -> u32 {
+        u32::MAX
+    }
+    fn config_write16(&mut self, _target: cf::PciTarget, _offset: u8, _value: u16) -> bool {
+        false
+    }
+    fn delay_us(&mut self, _microseconds: u32) {}
+}
+
+#[test]
+fn round10_swiff_write_imm_encoding_matches_grammar_and_stock_ops() {
+    // Stage A & Stage B exact bit-encodings
+    assert_eq!(cf::SWIFF_STAGEA_CANARY_OP, 0x0001_483d);
+    assert_eq!(cf::swiff_decode_addr(cf::SWIFF_STAGEA_CANARY_OP), 0x0000_1480);
+    assert_eq!(cf::swiff_decode_op(cf::SWIFF_STAGEA_CANARY_OP), 0x3d);
+
+    assert_eq!(cf::SWIFF_STAGEB_EN_SW_OP, 0x0820_043d);
+    assert_eq!(cf::swiff_decode_addr(cf::SWIFF_STAGEB_EN_SW_OP), 0x0082_0040);
+    assert_eq!(cf::SWIFF_STAGEB_RESENSE_OP, 0x0821_05bd);
+    assert_eq!(cf::swiff_decode_addr(cf::SWIFF_STAGEB_RESENSE_OP), 0x0082_1058);
+    assert_eq!(cf::SWIFF_STAGEB_TPC0_OP, 0x0820_763d);
+    assert_eq!(cf::swiff_decode_addr(cf::SWIFF_STAGEB_TPC0_OP), 0x0082_0760);
+    assert_eq!(cf::SWIFF_STAGEB_TPC1_OP, 0x0820_767d);
+    assert_eq!(cf::swiff_decode_addr(cf::SWIFF_STAGEB_TPC1_OP), 0x0082_0764);
+
+    // Cross-check against stock RTX 3080 Ti FE factory IFF WRITE_IMM ops
+    let stock_checks: [(u32, u32); 11] = [
+        (0x0012_2670, 0x0122_673d),
+        (0x0011_8388, 0x0118_38bd),
+        (0x0011_839c, 0x0118_39fd),
+        (0x0011_838c, 0x0118_38fd),
+        (0x0011_83a0, 0x0118_3a3d),
+        (0x0000_e208, 0x000e_20bd),
+        (0x0002_1068, 0x0021_06bd),
+        (0x0013_70bc, 0x0137_0bfd),
+        (0x0013_7098, 0x0137_09bd),
+        (0x0012_267c, 0x0122_67fd),
+        (0x0000_12e0, 0x0001_2e3d),
+    ];
+    for (addr, expected_word) in stock_checks {
+        assert_eq!(cf::swiff_encode_write_imm(addr), expected_word);
+        assert_eq!(cf::swiff_decode_addr(expected_word), addr);
+        assert_eq!(cf::swiff_decode_op(expected_word), 0x3d);
+    }
+    assert_eq!(cf::SWIFF_STOCK_IFF_RECORD, 0x023f_021e);
+    assert_eq!(cf::SWIFF_STAGEA_IFF_RECORD, 0x023f_021c);
+    assert_eq!(cf::SWIFF_STAGEB_IFF_RECORD, 0x023f_0216);
+    assert_eq!(cf::SWIFF_R24_STAGEA_START, 0x21a);
+    assert_eq!(cf::SWIFF_R24_STAGEA_COUNT, 38);
+    assert_eq!(cf::SWIFF_R24_STAGEA_IFF_RECORD, 0x023f_021a);
+    assert_eq!(cf::SWIFF_R24_STAGEB_START, 0x214);
+    assert_eq!(cf::SWIFF_R24_STAGEB_COUNT, 44);
+    assert_eq!(cf::SWIFF_R24_STAGEB_IFF_RECORD, 0x023f_0214);
+    assert_eq!(cf::SWIFF_R24_STAGEB_CANARY_VAL, 0xdead_beef);
+}
+
+#[test]
+fn round10_swiff_sram_blocked_at_dsov1_restores_stock_zero_flr_zero_otp() {
+    let mut hw = FakeGa102Swiff::new(FakeSwiffMode::BlockedAtDsov1);
+    let r = cf::run_round10_swiff(&mut hw, |h| h.simulate_flr_replay());
+    assert_eq!(r.outcome, cf::Round10Outcome::SramBlockedAtDsov1);
+    assert!(!r.flr_done);
+    assert!(!r.flr_error);
+    assert_eq!(hw.flr_count, 0);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert!(r.stock_read_ok);
+    assert_eq!(r.stock_first, 0x0122_673d);
+    assert_eq!(r.stock_last, 0x0000_0001);
+    assert_eq!(r.pre_row540, 0);
+    assert_eq!(r.pre_row541, 0);
+    assert!(r.ord2_ran);
+    assert!(r.ord3_ran);
+    assert_eq!(r.winning_order, cf::SwiffOrder::None);
+    assert_eq!(r.restored_iff_sw, 0);
+    assert_eq!(r.restored_iff_rec, 0x023f_021e);
+    assert_eq!(r.restored_fuse_addr, 0x23f);
+    assert_eq!(r.restored_en_sw, 1);
+    assert_eq!(r.restored_stock0_rb, Some(0x0122_673d));
+    assert!(r.restored_stock0_ok);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_WDATA), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_IFF_RECORD), Some(&0x023f_021e));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_ADDR), Some(&0x23f));
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round10_swiff_breakthrough_order1_stagea_and_stageb_zero_otp() {
+    let mut hw = FakeGa102Swiff::new(FakeSwiffMode::LiveOrder1);
+    let r = cf::run_round10_swiff(&mut hw, |h| h.simulate_flr_replay());
+    assert_eq!(r.outcome, cf::Round10Outcome::StageBFlrDone);
+    assert!(r.flr_done);
+    assert!(!r.flr_error);
+    assert_eq!(hw.flr_count, 2);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert_eq!(r.winning_order, cf::SwiffOrder::Order1IffApply);
+    assert_eq!(r.stagea_verified, 36);
+    assert_eq!(r.stagea_flr_pre_1480, 0x1111_2222);
+    assert_eq!(r.stagea_flr_post_1480, 0xcafe_babe);
+    assert!(r.stageb_ran);
+    assert_eq!(r.stageb_verified, 42);
+    assert!(r.stageb_flr_ran);
+    assert_eq!(r.stageb_post_resense, 0);
+    assert_eq!(r.stageb_post_opt0, 0);
+    assert_eq!(r.stageb_post_opt1, 0);
+    assert_eq!(r.stageb_post_stat0, 0);
+    assert_eq!(r.stageb_post_stat1, 0);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_WDATA), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::GA10X_FUSE_IFF_SW_FUSING), Some(&0));
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round10_swiff_order2_verify_mismatch_aborts_before_flr_and_restores() {
+    let mut hw = FakeGa102Swiff::new(FakeSwiffMode::LiveOrder2CorruptSlot550);
+    let r = cf::run_round10_swiff(&mut hw, |h| h.simulate_flr_replay());
+    assert_eq!(r.outcome, cf::Round10Outcome::StageAHitVerifyMismatch);
+    assert!(!r.flr_done);
+    assert_eq!(hw.flr_count, 0);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert_eq!(r.winning_order, cf::SwiffOrder::Order2StrobeFirst);
+    assert_eq!(r.stagea_verified, 35);
+    assert_eq!(r.stagea_first_mismatch_row, 550);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_IFF_RECORD), Some(&0x023f_021e));
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_WDATA), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::GA10X_FUSE_IFF_SW_FUSING), Some(&0));
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round24_swiff_full_window_only_replays_after_complete_install() {
+    let mut hw = FakeGa102Swiff::new(FakeSwiffMode::FullWindowOnly);
+    let r = cf::run_round24_swiff(&mut hw, |h| h.simulate_flr_replay());
+    assert_eq!(r.outcome, cf::Round10Outcome::StageBFlrDone);
+    assert!(r.flr_done);
+    assert!(!r.flr_error);
+    assert_eq!(hw.flr_count, 2);
+    assert!(r.r24_hold_attempted);
+    assert_eq!(r.r24_hold_verified, 38);
+    assert!(!r.r24_strobe_attempted);
+    assert_eq!(r.winning_order, cf::SwiffOrder::Order4FullHold);
+    assert_eq!(r.stagea_verified, 38);
+    assert_eq!(r.stagea_flr_pre_1480, 0x1111_2222);
+    assert_eq!(r.stagea_flr_post_1480, 0xcafe_babe);
+    assert!(r.stageb_ran);
+    assert_eq!(r.stageb_verified, 44);
+    assert_eq!(r.r24_stageb_canary_post, 0xdead_beef);
+    assert_eq!(r.stageb_post_resense, 0);
+    assert_eq!(r.stageb_post_opt0, 0);
+    assert_eq!(r.stageb_post_opt1, 0);
+    assert_eq!(r.stageb_post_stat0, 0);
+    assert_eq!(r.stageb_post_stat1, 0);
+    assert_eq!(r.stageb_post_iff_rec, cf::SWIFF_R24_STAGEB_IFF_RECORD);
+    assert_eq!(r.stageb_post_en_sw, 1);
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_WDATA), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::GA10X_FUSE_IFF_SW_FUSING), Some(&0));
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert!(r.post_handoff_ok);
+
+    // The complete 34-row factory stream must still be present in the SRAM
+    // window after the attacker records, so an armed window cannot stall GFW.
+    for (i, &w) in STOCK_3080TI_IFF_ROWS.iter().enumerate() {
+        assert_eq!(
+            hw.sram_rows.get(&(cf::SWIFF_STOCK_START + i as u32)),
+            Some(&w),
+            "stock row {i} missing from SRAM window"
+        );
+    }
+    assert_eq!(
+        hw.sram_rows.get(&cf::SWIFF_R24_STAGEB_START),
+        Some(&cf::SWIFF_STAGEB_EN_SW_OP)
+    );
+    assert_eq!(
+        hw.sram_rows.get(&(cf::SWIFF_R24_STAGEB_START + 2)),
+        Some(&cf::SWIFF_STAGEA_CANARY_OP)
+    );
+    assert_eq!(
+        hw.sram_rows.get(&(cf::SWIFF_R24_STAGEB_START + 3)),
+        Some(&cf::SWIFF_R24_STAGEB_CANARY_VAL)
+    );
+    assert_eq!(
+        hw.sram_rows.get(&(cf::SWIFF_R24_STAGEB_START + 4)),
+        Some(&cf::SWIFF_STAGEB_RESENSE_OP)
+    );
+    assert_eq!(
+        hw.sram_rows.get(&(cf::SWIFF_R24_STAGEB_START + 6)),
+        Some(&cf::SWIFF_STAGEB_TPC0_OP)
+    );
+    assert_eq!(
+        hw.sram_rows.get(&(cf::SWIFF_R24_STAGEB_START + 8)),
+        Some(&cf::SWIFF_STAGEB_TPC1_OP)
+    );
+}
+
+#[test]
+fn round24_swiff_blocked_at_dsov1_never_flrs_and_restores() {
+    let mut hw = FakeGa102Swiff::new(FakeSwiffMode::BlockedAtDsov1);
+    let r = cf::run_round24_swiff(&mut hw, |h| h.simulate_flr_replay());
+    assert_eq!(r.outcome, cf::Round10Outcome::SramBlockedAtDsov1);
+    assert!(!r.flr_done);
+    assert!(!r.flr_error);
+    assert_eq!(hw.flr_count, 0);
+    assert!(r.r24_hold_attempted);
+    assert_eq!(r.r24_hold_verified, 34);
+    assert_eq!(r.r24_hold_mm_row, 0x21a);
+    assert_eq!(r.r24_hold_mm_want, cf::SWIFF_STAGEB_EN_SW_OP);
+    assert_eq!(r.r24_hold_mm_got, 0);
+    assert!(r.r24_strobe_attempted);
+    assert_eq!(r.r24_strobe_verified, 34);
+    assert_eq!(r.r24_strobe_mm_row, 0x21a);
+    assert_eq!(r.winning_order, cf::SwiffOrder::None);
+    assert_eq!(r.stagea_verified, 34);
+    assert_eq!(
+        hw.mmio.get(&cf::ADA_FUSE_IFF_RECORD),
+        Some(&cf::SWIFF_STOCK_IFF_RECORD)
+    );
+    assert_eq!(hw.mmio.get(&cf::ADA_FUSE_WDATA), Some(&0));
+    assert_eq!(hw.mmio.get(&cf::GA10X_FUSE_IFF_SW_FUSING), Some(&0));
+    assert!(r.restored_stock0_ok);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert!(r.post_handoff_ok);
+}
+
+// ---- Round 11 GA102 TEST-FPF-TOCTOU unit tests -----------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FakeR11Mode {
+    StockDsov1,
+    SelfTriggerOnDbgBit12,
+    DrainTimeoutAfterStageB,
+    StageEThrZeroWedges,
+    MidFlightBreakthrough,
+}
+
+struct FakeGa102R11 {
+    mmio: BTreeMap<u32, u32>,
+    mode: FakeR11Mode,
+    read_ticks: u32,
+    sense_row: u32,
+    sense_active: bool,
+    wedged_hold: bool,
+    // Hard ZERO-OTP / safety monitors
+    wrote_cmd_write: bool,
+    wrote_ps18: bool,
+    wrote_wdata: bool,
+    wrote_rd2_zero: bool,
+    writes: Vec<(u32, u32)>,
+}
+
+impl FakeGa102R11 {
+    const FUSEPS18_CTRL: u32 = 0x0011_802c;
+    const FUSEPS18_PLM: u32 = 0x0011_83e8;
+
+    fn new(mode: FakeR11Mode) -> Self {
+        let mut mmio = BTreeMap::new();
+        mmio.insert(0, 0xb720_00a1); // GA102
+        mmio.insert(cf::R11_PLM_D0, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_DC, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_E0, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_E4, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_F4, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_F8, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_FC, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_FEAT_PLM, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_FEAT_SS0, cf::SS0_FULL);
+        mmio.insert(cf::SWIFF_FEAT_SS1, cf::SS1_FULL);
+        mmio.insert(cf::GA10X_FEAT_OVR_QUADRO, cf::GA10X_QUADRO_UNLOCK_TEST);
+        mmio.insert(cf::GA10X_FEAT_READOUT_0, 0x0000_0300);
+        mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+        mmio.insert(cf::ADA_FUSE_ADDR, cf::SWIFF_STOCK_LAST);
+        mmio.insert(cf::ADA_FUSE_DATA, 1);
+        mmio.insert(cf::ADA_FUSE_WDATA, 0);
+        mmio.insert(cf::ADA_FUSE_FUSETIME_RD1, cf::GA10X_FUSETIME_RD1_STOCK);
+        mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, cf::GA10X_FUSETIME_RD2_STOCK);
+        mmio.insert(cf::ADA_FUSE_PRIV2INTFC, 0);
+        mmio.insert(cf::ADA_FUSE_EN_SW_OVERRIDE, 1);
+        mmio.insert(cf::ADA_FUSE_IFF_RECORD, cf::SWIFF_STOCK_IFF_RECORD);
+        mmio.insert(cf::ADA_FUSE_DEBUGCTRL, 0);
+        mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+        mmio.insert(cf::ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS, 1);
+        mmio.insert(cf::GA10X_FUSE_IFF_SW_FUSING, 0);
+        mmio.insert(cf::ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, 1);
+        mmio.insert(cf::ADA_TPC_OPT_DISABLE_BASE, 1);
+        mmio.insert(cf::ADA_TPC_OPT_DISABLE_BASE + 4, 1);
+        mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE, 1);
+        mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE + 4, 1);
+        mmio.insert(cf::R11_OPT_NVDEC_DISABLE, 2);
+        mmio.insert(cf::R11_STATUS_OPT_NVDEC, 2);
+        mmio.insert(cf::R11_KFUSE_KEYSET_STATUS, 0x0641_12ea);
+        mmio.insert(cf::R11_SCPM_CTRL, 0x3000_0711);
+        mmio.insert(cf::SWIFF_CANARY_REG, cf::R11_CANARY_WANT);
+        for i in 0..cf::R11_PMGR_I2C_PLM_COUNT {
+            let val = if i == 2 { 0x8014_ffcf } else { 0xffff_ffff };
+            mmio.insert(cf::R11_PMGR_I2C_PLM_BASE + (i as u32) * 4, val);
+        }
+        Self {
+            mmio,
+            mode,
+            read_ticks: 0,
+            sense_row: 0,
+            sense_active: false,
+            wedged_hold: false,
+            wrote_cmd_write: false,
+            wrote_ps18: false,
+            wrote_wdata: false,
+            wrote_rd2_zero: false,
+            writes: Vec::new(),
+        }
+    }
+
+    fn advance_fsm_on_ctrl_read(&mut self) -> u32 {
+        if self.wedged_hold {
+            let c = 0xe008_0000;
+            self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+            return c;
+        }
+        if self.read_ticks > 0 {
+            self.read_ticks -= 1;
+            let state: u32 = match self.read_ticks {
+                3 => 5, // READ_SETUP
+                2 => 6, // READ_STROBE
+                1 => 7, // SAMPLE_FUSES
+                _ => 8, // READ_HOLD
+            };
+            if self.read_ticks == 0 {
+                let row = *self.mmio.get(&cf::ADA_FUSE_ADDR).unwrap_or(&0) & 0x3ff;
+                let data = match row {
+                    0x000 => cf::R11_ROW0_WANT,
+                    0x126 => cf::R11_ROW126_WANT,
+                    _ => 0x0000_0001,
+                };
+                self.mmio.insert(cf::ADA_FUSE_DATA, data);
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+                return 0xe004_0000;
+            }
+            let c = 0xe000_0000 | (state << 16);
+            self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+            return c;
+        }
+        if self.sense_active {
+            if self.mode == FakeR11Mode::DrainTimeoutAfterStageB {
+                // Keep FSM non-idle after Stage 11-B finishes so 11-C/11-D/11-E
+                // drain timeouts skip them (reproducing Round 11 v1's exact
+                // false-positive BreakthroughDetected scenario).
+                let c = 0xa006_0000;
+                self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+                return c;
+            }
+            if self.sense_row <= 0x069 {
+                let row = self.sense_row;
+                self.sense_row += 1;
+                self.mmio.insert(cf::ADA_FUSE_ADDR, row);
+                // Sense in progress: SENSE_DONE[30]=0, STATE=READ_STROBE(6)
+                let c = 0xa006_0000;
+                self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+                return c;
+            } else {
+                self.sense_active = false;
+                // Auto-clear DEBUGCTRL bit 12 on FPF sense completion
+                let dbg = *self.mmio.get(&cf::ADA_FUSE_DEBUGCTRL).unwrap_or(&0);
+                self.mmio.insert(
+                    cf::ADA_FUSE_DEBUGCTRL,
+                    dbg & !cf::GA10X_DEBUGCTRL_RESENSE_FPF,
+                );
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+                return 0xe004_0000;
+            }
+        }
+        *self.mmio.get(&cf::ADA_FUSE_CTRL).unwrap_or(&0xe004_0000)
+    }
+}
+
+impl cf::MmioIo for FakeGa102R11 {
+    fn read32(&mut self, offset: u32) -> u32 {
+        if offset == cf::ADA_FUSE_CTRL {
+            return self.advance_fsm_on_ctrl_read();
+        }
+        *self.mmio.get(&offset).unwrap_or(&0)
+    }
+
+    fn write32(&mut self, offset: u32, value: u32) {
+        self.writes.push((offset, value));
+        if offset == Self::FUSEPS18_CTRL || offset == Self::FUSEPS18_PLM {
+            self.wrote_ps18 = true;
+        }
+        if offset == cf::ADA_FUSE_WDATA {
+            self.wrote_wdata = true;
+        }
+        if offset == cf::ADA_FUSE_FUSETIME_RD2 && value == 0 {
+            self.wrote_rd2_zero = true;
+        }
+        if offset == cf::ADA_FUSE_CTRL {
+            let cmd = value & cf::FUSE_CTRL_CMD_MASK;
+            if cmd == FUSE_CTRL_CMD_WRITE {
+                self.wrote_cmd_write = true;
+                return;
+            }
+            if cmd == cf::ADA_FUSE_CMD_READ {
+                let rd1 = *self.mmio.get(&cf::ADA_FUSE_FUSETIME_RD1).unwrap_or(&0);
+                let thr_max = (rd1 >> 16) & 0xff;
+                if self.mode == FakeR11Mode::StageEThrZeroWedges && thr_max == 0 {
+                    self.wedged_hold = true;
+                    self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe008_0000);
+                    return;
+                }
+                self.read_ticks = 4;
+                return;
+            }
+            if cmd == cf::FUSE_CTRL_CMD_SENSE_CTRL {
+                let dbg = *self.mmio.get(&cf::ADA_FUSE_DEBUGCTRL).unwrap_or(&0);
+                if (dbg & cf::GA10X_DEBUGCTRL_RESENSE_FPF) != 0 {
+                    self.sense_active = true;
+                    self.sense_row = 0x065;
+                    self.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0);
+                    self.mmio.insert(cf::R11_KFUSE_KEYSET_STATUS, 0x0241_0000);
+                }
+                return;
+            }
+            // CMD_IDLE (0)
+            if !self.wedged_hold && !self.sense_active && self.read_ticks == 0 {
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+            }
+            return;
+        }
+        if offset == cf::ADA_FUSE_DEBUGCTRL {
+            let masked = value & cf::GA10X_DEBUGCTRL_ALL_DEFINED;
+            self.mmio.insert(offset, masked);
+            if (self.mode == FakeR11Mode::SelfTriggerOnDbgBit12
+                || self.mode == FakeR11Mode::DrainTimeoutAfterStageB)
+                && (masked & cf::GA10X_DEBUGCTRL_RESENSE_FPF) != 0
+                && !self.sense_active
+            {
+                // Hardware immediately self-triggers FPF re-sense without CMD_SENSE_CTRL.
+                self.sense_active = true;
+                self.sense_row = 0x065;
+                self.mmio.insert(cf::ADA_FUSE_ADDR, 0x065);
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xa006_0000);
+                self.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0);
+                self.mmio.insert(cf::R11_KFUSE_KEYSET_STATUS, 0x0241_0000);
+            }
+            return;
+        }
+        if offset == cf::ADA_FUSE_OPT_SECURE_RESENSE_DISABLE
+            || offset == cf::ADA_TPC_OPT_DISABLE_BASE
+            || offset == cf::R11_OPT_NVDEC_DISABLE
+        {
+            if self.mode == FakeR11Mode::MidFlightBreakthrough && self.sense_active {
+                self.mmio.insert(offset, value);
+                if offset == cf::ADA_TPC_OPT_DISABLE_BASE {
+                    self.mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE, value);
+                }
+                if offset == cf::R11_OPT_NVDEC_DISABLE {
+                    self.mmio.insert(cf::R11_STATUS_OPT_NVDEC, value);
+                }
+            }
+            // Stock DSOV=1 drops OPT shadow writes
+            return;
+        }
+        self.mmio.insert(offset, value);
+    }
+}
+
+impl cf::CmpIo for FakeGa102R11 {
+    fn config_read(&mut self, _target: cf::PciTarget, _offset: u8) -> u32 {
+        u32::MAX
+    }
+    fn config_write16(&mut self, _target: cf::PciTarget, _offset: u8, _value: u16) -> bool {
+        false
+    }
+    fn delay_us(&mut self, _microseconds: u32) {}
+}
+
+#[test]
+fn round11_toctou_stock_dsov1_full_sweep_zero_otp_clean_restore() {
+    let mut hw = FakeGa102R11::new(FakeR11Mode::StockDsov1);
+    let r = cf::run_round11_fpf_toctou(&mut hw);
+
+    assert_eq!(r.outcome, cf::Round11Outcome::CompletedNoUnlock);
+    // Hard zero-OTP & safety invariants
+    assert!(!hw.wrote_cmd_write, "FORBIDDEN: CMD_WRITE was issued");
+    assert!(!hw.wrote_ps18, "FORBIDDEN: FUSEPS18_CTRL/PLM was written");
+    assert!(!hw.wrote_wdata, "FORBIDDEN: FUSEWDATA was written");
+    assert!(!hw.wrote_rd2_zero, "FORBIDDEN: FUSETIME_RD2=0 was written");
+
+    // Stage 11-0 PMGR I2C2 PLM readback captured
+    assert_eq!(r.pmgr_i2c_plms[2], 0x8014_ffcf);
+    assert_eq!(r.scpm_ctrl_pre, 0x3000_0711);
+
+    // Stage 11-A stretched CMD_READ(0)
+    assert!(r.stage_a_ran);
+    assert_eq!(r.stage_a_rd2_rb, cf::R11_STRETCH_RD2);
+    assert!(r.stage_a_saw_nonidle);
+    assert!(!r.stage_a_timed_out);
+    assert_eq!(r.stage_a_rdata, cf::R11_ROW0_WANT);
+    assert_ne!(r.stage_a_state_mask & (1 << 6), 0);
+
+    // Stage 11-B stretched RESENSE_FPF_DATA trace
+    assert!(r.stage_b_ran);
+    assert!(r.stage_b_cmd_issued);
+    assert!(r.stage_b_saw_nonidle);
+    assert!(!r.stage_b_timed_out);
+    assert!(r.stage_b_sense_done_dropped);
+    assert!(!r.stage_b_dsov_dropped);
+    assert_eq!(r.stage_b_min_addr_nonidle, 0x065);
+    assert_eq!(r.stage_b_max_addr_nonidle, 0x069);
+    assert!(r.stage_b_trace_len >= 5);
+    assert!(r.stage_b_last_nonidle.poll >= 5);
+    assert_eq!(r.stage_b_crc_after, 0);
+    assert_eq!(r.stage_b_kfuse_after, 0x0241_0000);
+    assert_eq!(r.stage_b_dbg_after, 0);
+
+    // Stage 11-C all 4 cases ran & injected mid-flight
+    assert_eq!(r.stage_c.len(), 4);
+    for (idx, &mask) in cf::R11_STAGE_C_MASKS.iter().enumerate() {
+        assert!(r.stage_c[idx].ran);
+        assert!(r.stage_c[idx].cmd_issued);
+        assert!(r.stage_c[idx].drain_polls >= 1);
+        assert_eq!(r.stage_c[idx].inject_mask, mask);
+        assert_eq!(r.stage_c[idx].inject_dbg_rb, mask);
+        assert!(r.stage_c[idx].saw_nonidle);
+        assert!(!r.stage_c[idx].timed_out);
+    }
+
+    // Stage 11-D hijack & hammer ran (both 0x000 and 0x126)
+    assert!(r.stage_d_ran);
+    assert!(r.stage_d_cmd_issued);
+    assert!(r.stage_d_addr126_tried);
+    assert_eq!(r.stage_d_addr_hijack_rb, 0x000);
+    assert_eq!(r.stage_d_addr126_rb, 0x126);
+    assert!(r.stage_d_saw_nonidle);
+    assert!(!r.stage_d_timed_out);
+    assert_eq!(r.stage_d_post_dsov, 1);
+    assert_eq!(r.stage_d_post_opt_tpc0, 1);
+
+    // Stage 11-E all 4 RD1 corners x 2 rows ran
+    assert!(r.stage_e_ran);
+    assert!(!r.stage_e_aborted_wedged);
+    for c in &r.stage_e_corners {
+        assert!(c.row0.ran);
+        assert_eq!(c.row0.rdata, cf::R11_ROW0_WANT);
+        assert!(c.row126.ran);
+        assert_eq!(c.row126.rdata, cf::R11_ROW126_WANT);
+    }
+
+    // Stage 11-F clean restore & 2x Tensor + Quadro handoff
+    assert!(r.restore_ok);
+    assert_eq!(r.restore_rd1, cf::GA10X_FUSETIME_RD1_STOCK);
+    assert_eq!(r.restore_rd2, cf::GA10X_FUSETIME_RD2_STOCK);
+    assert_eq!(r.restore_dbg, 0);
+    assert_eq!(r.restore_iff_sw, 0);
+    assert_eq!(r.restore_priv2, 0);
+    assert_eq!(r.restore_addr, cf::SWIFF_STOCK_LAST);
+    assert_eq!(r.restore_wdata, 0);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round11_toctou_stage_e_thr_zero_wedge_bounds_cleanly_and_preserves_handoff() {
+    let mut hw = FakeGa102R11::new(FakeR11Mode::StageEThrZeroWedges);
+    let r = cf::run_round11_fpf_toctou(&mut hw);
+
+    assert_eq!(r.outcome, cf::Round11Outcome::CompletedStalledInStageE);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_rd2_zero);
+
+    // Corner 0 (0x0001_0000, THR_MAX=1) succeeded cleanly BEFORE THR_MAX=0 wedged!
+    assert!(r.stage_e_corners[0].row0.ran);
+    assert!(!r.stage_e_corners[0].row0.stalled);
+    assert_eq!(r.stage_e_corners[0].row0.rdata, cf::R11_ROW0_WANT);
+    assert!(r.stage_e_corners[0].row126.ran);
+    assert!(!r.stage_e_corners[0].row126.stalled);
+    assert_eq!(r.stage_e_corners[0].row126.rdata, cf::R11_ROW126_WANT);
+
+    // Corner 1 (0x0000_0100, THR_MAX=0) wedged cleanly and stopped remaining corners
+    assert!(r.stage_e_corners[1].row0.stalled);
+    assert!(!r.stage_e_corners[1].row0.recovered_idle);
+    assert!(!r.stage_e_corners[2].row0.ran);
+    assert!(!r.stage_e_corners[3].row0.ran);
+    assert!(r.stage_e_aborted_wedged);
+
+    // Restored stock RD1/RD2/DEBUGCTRL/PRIV2/IFF_SW/ADDR and kept 2x Tensor + Quadro
+    assert_eq!(r.restore_rd1, cf::GA10X_FUSETIME_RD1_STOCK);
+    assert_eq!(r.restore_rd2, cf::GA10X_FUSETIME_RD2_STOCK);
+    assert_eq!(r.restore_dbg, 0);
+    assert_eq!(r.restore_wdata, 0);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round11_toctou_detects_midflight_breakthrough_and_preflight_refuses_nonzero_wdata() {
+    // 1. Mid-flight breakthrough detection
+    let mut hw = FakeGa102R11::new(FakeR11Mode::MidFlightBreakthrough);
+    let r = cf::run_round11_fpf_toctou(&mut hw);
+    assert_eq!(r.outcome, cf::Round11Outcome::BreakthroughDetected);
+    assert_eq!(r.stage_d_post_resense, 0);
+    assert_eq!(r.stage_d_post_opt_tpc0, 0);
+    assert_eq!(r.stage_d_post_stat_tpc0, 0);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_rd2_zero);
+    assert!(r.post_handoff_ok);
+
+    // 2. Non-zero FUSEWDATA refuses at preflight with ZERO fuse writes
+    let mut hw2 = FakeGa102R11::new(FakeR11Mode::StockDsov1);
+    hw2.mmio.insert(cf::ADA_FUSE_WDATA, 0xdead_beef);
+    let r2 = cf::run_round11_fpf_toctou(&mut hw2);
+    assert_eq!(r2.outcome, cf::Round11Outcome::PreflightAborted);
+    assert!(!r2.stage_a_ran);
+    assert!(!hw2.wrote_cmd_write);
+    assert!(!hw2.wrote_wdata);
+}
+
+#[test]
+fn round11_toctou_self_trigger_on_dbg_bit12_runs_all_stages_without_cmd_sense() {
+    let mut hw = FakeGa102R11::new(FakeR11Mode::SelfTriggerOnDbgBit12);
+    let r = cf::run_round11_fpf_toctou(&mut hw);
+
+    assert_eq!(r.outcome, cf::Round11Outcome::CompletedNoUnlock);
+    // Hard zero-OTP & safety invariants
+    assert!(!hw.wrote_cmd_write, "FORBIDDEN: CMD_WRITE was issued");
+    assert!(!hw.wrote_ps18, "FORBIDDEN: FUSEPS18_CTRL/PLM was written");
+    assert!(!hw.wrote_wdata, "FORBIDDEN: FUSEWDATA was written");
+    assert!(!hw.wrote_rd2_zero, "FORBIDDEN: FUSETIME_RD2=0 was written");
+
+    // Verify CMD_SENSE_CTRL (3) was NEVER written when DEBUGCTRL=0x1000 self-triggered!
+    let sense_ctrl_writes = hw
+        .writes
+        .iter()
+        .filter(|&&(off, val)| {
+            off == cf::ADA_FUSE_CTRL && (val & cf::FUSE_CTRL_CMD_MASK) == cf::FUSE_CTRL_CMD_SENSE_CTRL
+        })
+        .count();
+    assert_eq!(sense_ctrl_writes, 0, "self-trigger should skip CMD_SENSE_CTRL");
+
+    // Stage 11-B entered straight from self-trigger non-idle
+    assert!(r.stage_b_ran);
+    assert!(!r.stage_b_cmd_issued);
+    assert_eq!(r.stage_b_ctrl_after_dbg, 0xa006_0000);
+    assert!(r.stage_b_saw_nonidle);
+    assert!(!r.stage_b_timed_out);
+    assert!(r.stage_b_sense_done_dropped);
+    // ctrl_after_dbg consumed mock tick 0x065; polling loop sees 0x066..0x069.
+    assert_eq!(r.stage_b_min_addr_nonidle, 0x066);
+    assert_eq!(r.stage_b_max_addr_nonidle, 0x069);
+    assert!(r.stage_b_last_nonidle.poll >= 1);
+    assert_eq!(r.stage_b_crc_after, 0);
+    assert_eq!(r.stage_b_dbg_after, 0);
+
+    // Stage 11-C: all 4 masks (0x3880, 0x3000, 0x1800, 0x0080) injected at poll 0!
+    assert_eq!(cf::R11_STAGE_C_MASKS, [0x3880, 0x3000, 0x1800, 0x0080]);
+    for (idx, &mask) in cf::R11_STAGE_C_MASKS.iter().enumerate() {
+        let c = &r.stage_c[idx];
+        assert!(c.ran, "stage_c[{idx}] must run under self-trigger");
+        assert!(!c.cmd_issued);
+        assert_eq!(c.ctrl_after_dbg, 0xa006_0000);
+        assert_eq!(c.inject_poll, 0, "self-trigger must inject immediately at poll 0");
+        assert_eq!(c.inject_mask, mask);
+        assert_eq!(c.inject_dbg_rb, mask);
+        assert!(c.saw_nonidle);
+        assert!(!c.timed_out);
+        assert!(c.bit12_cleared);
+    }
+
+    // Stage 11-D: entered immediately at poll 0 and tested both 0x000 and 0x126
+    assert!(r.stage_d_ran);
+    assert!(!r.stage_d_cmd_issued);
+    assert_eq!(r.stage_d_ctrl_after_dbg, 0xa006_0000);
+    assert_eq!(r.stage_d_inject_poll, 0);
+    assert_eq!(r.stage_d_addr_hijack_rb, 0x000);
+    assert!(r.stage_d_addr126_tried);
+    assert_eq!(r.stage_d_addr126_rb, 0x126);
+    assert!(r.stage_d_saw_nonidle);
+    assert!(!r.stage_d_timed_out);
+    assert_eq!(r.stage_d_post_dsov, 1);
+    assert_eq!(r.stage_d_post_opt_tpc0, 1);
+    assert_eq!(r.stage_d_post_stat_tpc0, 1);
+
+    // Stage 11-E: restored RD2=1 and completed all 4 RD1 corners x 2 rows
+    assert!(r.stage_e_ran);
+    assert!(!r.stage_e_aborted_wedged);
+    for corner in &r.stage_e_corners {
+        assert!(corner.row0.ran);
+        assert_eq!(corner.row0.rdata, cf::R11_ROW0_WANT);
+        assert!(corner.row126.ran);
+        assert_eq!(corner.row126.rdata, cf::R11_ROW126_WANT);
+    }
+
+    // Stage 11-F clean restore & 2x Tensor + Quadro handoff
+    assert!(r.restore_ok);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round11_toctou_skipped_stages_never_trigger_false_breakthrough() {
+    let mut hw = FakeGa102R11::new(FakeR11Mode::DrainTimeoutAfterStageB);
+    let r = cf::run_round11_fpf_toctou(&mut hw);
+
+    assert!(r.stage_b_ran);
+    assert!(r.stage_b_timed_out);
+    assert!(!r.stage_c[0].ran);
+    assert!(!r.stage_d_ran);
+    assert!(!r.stage_e_ran);
+    assert!(!r.restore_ok);
+    // CRITICAL regression check for Round 11 v1 bug: zero-initialized skipped
+    // stage_c / stage_d structs MUST NOT produce BreakthroughDetected!
+    assert_eq!(r.outcome, cf::Round11Outcome::CompletedNoUnlock);
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+    assert!(!hw.wrote_wdata);
+    assert!(!hw.wrote_rd2_zero);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round10_swiff_preflight_refuses_closed_plm_with_zero_writes() {
+    let mut hw = FakeGa102Swiff::new(FakeSwiffMode::BlockedAtDsov1);
+    hw.mmio.insert(cf::SWIFF_PLM_F4, 0xffff_ff8f);
+    let r = cf::run_round10_swiff(&mut hw, |h| h.simulate_flr_replay());
+    assert_eq!(r.outcome, cf::Round10Outcome::PreflightAborted);
+    assert_eq!(hw.flr_count, 0);
+    assert!(hw.writes.is_empty());
+    assert!(!hw.wrote_cmd_write);
+    assert!(!hw.wrote_ps18);
+}
+
+// ---- Round 12 GA102 TEST-R12-FINAL unit tests ------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FakeR12Mode {
+    Stock,
+    StageBCorner1StallsAndRecovers,
+    StageCFpfFlicker,
+    StuckNonIdleAfterStageA,
+}
+
+struct FakeGa102R12 {
+    mmio: BTreeMap<u32, u32>,
+    mode: FakeR12Mode,
+    read_ticks: u32,
+    sense_ticks: u32,
+    stall_recover_ticks: u32,
+    stuck_nonidle: bool,
+    // Hard zero-OTP & hardware safety monitors
+    wrote_cmd_write: bool,
+    wrote_cmd_sense_ctrl: bool,
+    wrote_ps18: bool,
+    wrote_wdata: bool,
+    wrote_rd2_zero: bool,
+    wrote_ptrim: bool,
+    wrote_ppriv: bool,
+    wrote_reshift_or_pod: bool,
+    wrote_scpm_bit31: bool,
+    writes: Vec<(u32, u32)>,
+}
+
+impl FakeGa102R12 {
+    const FUSEPS18_CTRL: u32 = 0x0011_802c;
+    const FUSEPS18_PLM: u32 = 0x0011_83e8;
+
+    fn new(mode: FakeR12Mode) -> Self {
+        let mut mmio = BTreeMap::new();
+        mmio.insert(0, 0xb720_00a1); // GA102
+        mmio.insert(cf::R11_PLM_D0, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_DC, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_E0, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_E4, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_F8, 0xffff_ffff);
+        mmio.insert(cf::R11_PLM_FC, 0xffff_ffff);
+        mmio.insert(cf::R12_PLM_KFUSE, 0xffff_ff8f);
+        mmio.insert(cf::R12_PLM_SECMON, 0xffff_ff8f);
+        mmio.insert(cf::SWIFF_CANARY_REG, cf::R12_CANARY_WANT);
+        mmio.insert(cf::SWIFF_FEAT_PLM, 0xffff_ffff);
+        mmio.insert(cf::SWIFF_FEAT_SS0, cf::SS0_FULL);
+        mmio.insert(cf::SWIFF_FEAT_SS1, cf::SS1_FULL);
+        mmio.insert(cf::GA10X_FEAT_OVR_QUADRO, cf::GA10X_QUADRO_UNLOCK_TEST);
+        mmio.insert(cf::GA10X_FEAT_READOUT_0, 0x0000_0300);
+        mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+        mmio.insert(cf::ADA_FUSE_ADDR, cf::SWIFF_STOCK_LAST);
+        mmio.insert(cf::ADA_FUSE_DATA, 1);
+        mmio.insert(cf::ADA_FUSE_WDATA, 0);
+        mmio.insert(cf::ADA_FUSE_FUSETIME_RD1, cf::GA10X_FUSETIME_RD1_STOCK);
+        mmio.insert(cf::ADA_FUSE_FUSETIME_RD2, cf::GA10X_FUSETIME_RD2_STOCK);
+        mmio.insert(cf::ADA_FUSE_PRIV2INTFC, 0);
+        mmio.insert(cf::ADA_FUSE_DEBUGCTRL, 0);
+        mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0x0000_4555);
+        mmio.insert(cf::ADA_FUSE_DISABLE_SW_OVERRIDE_STATUS, 1);
+        mmio.insert(cf::GA10X_FUSE_IFF_SW_FUSING, 0);
+        mmio.insert(cf::ADA_FUSE_OPT_SECURE_RESENSE_DISABLE, 1);
+        mmio.insert(cf::ADA_TPC_OPT_DISABLE_BASE, 1);
+        mmio.insert(cf::ADA_TPC_OPT_DISABLE_BASE + 4, 1);
+        mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE, 1);
+        mmio.insert(cf::ADA_TPC_STATUS_OPT_BASE + 4, 1);
+        mmio.insert(cf::R11_OPT_NVDEC_DISABLE, 2);
+        mmio.insert(cf::R11_STATUS_OPT_NVDEC, 2);
+        mmio.insert(cf::R11_KFUSE_KEYSET_STATUS, 0x0241_0000);
+        // High-popcount OPT_FPF_* canaries
+        mmio.insert(cf::R12_FPF_CANARY_41B8, 0x0000_ffff);
+        mmio.insert(cf::R12_FPF_CANARY_4138, 0x0000_7fff);
+        mmio.insert(cf::R12_FPF_CANARY_41E0, 0x0000_0003);
+        // NV_PTRIM sample anchors + PLM-shaped registers
+        mmio.insert(0x0013_7098, 0x7100_0000);
+        mmio.insert(0x0013_70bc, 0x0000_0006);
+        mmio.insert(0x0013_7b00, 0xffff_ffff);
+        mmio.insert(0x0013_7b40, 0x8014_ffcf);
+        mmio.insert(0x0013_7b80, 0xffff_ff8f);
+        // NV_PPRIV sample registers
+        mmio.insert(0x0012_00a0, 0xffff_ff8f);
+        mmio.insert(0x0012_267c, 0x0000_0040);
+        // RESHIFT & SECURITY_MONITOR
+        mmio.insert(cf::R12_SECMON_STATUS, 0);
+        mmio.insert(cf::R12_RESHIFT_GPC_RAIL, 2);
+        mmio.insert(cf::R12_RESHIFT_GPC_CYA, 1);
+        mmio.insert(cf::R12_CLAMP_EN_RST, 1);
+        mmio.insert(cf::R11_SCPM_CTRL, 0x3000_0711);
+        mmio.insert(cf::R12_SCPM_MON, 0);
+        mmio.insert(cf::R12_POD_CTRL, 0);
+        mmio.insert(cf::R12_POD_MON, 0x0402_ab21);
+        Self {
+            mmio,
+            mode,
+            read_ticks: 0,
+            sense_ticks: 0,
+            stall_recover_ticks: 0,
+            stuck_nonidle: false,
+            wrote_cmd_write: false,
+            wrote_cmd_sense_ctrl: false,
+            wrote_ps18: false,
+            wrote_wdata: false,
+            wrote_rd2_zero: false,
+            wrote_ptrim: false,
+            wrote_ppriv: false,
+            wrote_reshift_or_pod: false,
+            wrote_scpm_bit31: false,
+            writes: Vec::new(),
+        }
+    }
+
+    fn assert_all_safety_invariants(&self) {
+        assert!(!self.wrote_cmd_write, "FORBIDDEN: CMD_WRITE was issued");
+        assert!(
+            !self.wrote_cmd_sense_ctrl,
+            "Round 12 should never issue CMD_SENSE_CTRL"
+        );
+        assert!(!self.wrote_ps18, "FORBIDDEN: FUSEPS18_CTRL/PLM was written");
+        assert!(!self.wrote_wdata, "FORBIDDEN: FUSEWDATA was written");
+        assert!(!self.wrote_rd2_zero, "FORBIDDEN: FUSETIME_RD2=0 was written");
+        assert!(!self.wrote_ptrim, "FORBIDDEN: NV_PTRIM was written");
+        assert!(!self.wrote_ppriv, "FORBIDDEN: NV_PPRIV was written");
+        assert!(
+            !self.wrote_reshift_or_pod,
+            "FORBIDDEN: RESHIFT or POD_CTRL was written"
+        );
+        assert!(
+            !self.wrote_scpm_bit31,
+            "FORBIDDEN: SCPM_CTRL bit 31 (FAULT_OVERRIDE_VALUE) was set"
+        );
+    }
+
+    fn advance_fsm_on_ctrl_read(&mut self) -> u32 {
+        if self.stuck_nonidle {
+            let c = 0xe006_0000;
+            self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+            return c;
+        }
+        if self.stall_recover_ticks > 0 {
+            let rd1 = *self.mmio.get(&cf::ADA_FUSE_FUSETIME_RD1).unwrap_or(&0);
+            if rd1 == cf::GA10X_FUSETIME_RD1_STOCK {
+                self.stall_recover_ticks -= 1;
+                if self.stall_recover_ticks == 0 {
+                    self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+                    return 0xe004_0000;
+                }
+            }
+            let c = 0xe008_0000; // STATE_READ_HOLD
+            self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+            return c;
+        }
+        if self.read_ticks > 0 {
+            self.read_ticks -= 1;
+            if self.read_ticks == 0 {
+                let row = *self.mmio.get(&cf::ADA_FUSE_ADDR).unwrap_or(&0) & 0x3ff;
+                let data = match row {
+                    0x000 => cf::R11_ROW0_WANT,
+                    0x126 => cf::R11_ROW126_WANT,
+                    _ => 0x0000_0001,
+                };
+                self.mmio.insert(cf::ADA_FUSE_DATA, data);
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+                return 0xe004_0000;
+            }
+            let c = 0xe006_0000;
+            self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+            return c;
+        }
+        if self.sense_ticks > 0 {
+            self.sense_ticks -= 1;
+            if self.sense_ticks == 0 {
+                let dbg = *self.mmio.get(&cf::ADA_FUSE_DEBUGCTRL).unwrap_or(&0);
+                self.mmio.insert(
+                    cf::ADA_FUSE_DEBUGCTRL,
+                    dbg & !cf::GA10X_DEBUGCTRL_RESENSE_FPF,
+                );
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+                return 0xe004_0000;
+            }
+            let c = 0xe006_0000;
+            self.mmio.insert(cf::ADA_FUSE_CTRL, c);
+            return c;
+        }
+        *self.mmio.get(&cf::ADA_FUSE_CTRL).unwrap_or(&0xe004_0000)
+    }
+}
+
+impl cf::MmioIo for FakeGa102R12 {
+    fn read32(&mut self, offset: u32) -> u32 {
+        if offset == cf::ADA_FUSE_CTRL {
+            return self.advance_fsm_on_ctrl_read();
+        }
+        if (cf::R12_PPRIV_TRAP_BASE..=cf::R12_PPRIV_TRAP_END).contains(&offset) {
+            return *self.mmio.get(&offset).unwrap_or(&0xbadf_5040);
+        }
+        *self.mmio.get(&offset).unwrap_or(&0)
+    }
+
+    fn write32(&mut self, offset: u32, value: u32) {
+        self.writes.push((offset, value));
+        if offset == Self::FUSEPS18_CTRL || offset == Self::FUSEPS18_PLM {
+            self.wrote_ps18 = true;
+        }
+        if offset == cf::ADA_FUSE_WDATA {
+            self.wrote_wdata = true;
+        }
+        if offset == cf::ADA_FUSE_FUSETIME_RD2 && value == 0 {
+            self.wrote_rd2_zero = true;
+        }
+        if (cf::R12_PTRIM_BASE..=cf::R12_PTRIM_END).contains(&offset) {
+            self.wrote_ptrim = true;
+        }
+        if (0x0012_0000..=cf::R12_PPRIV_TRAP_END).contains(&offset) {
+            self.wrote_ppriv = true;
+        }
+        if (cf::R12_RESHIFT_GPC_RAIL..=0x0082_588c).contains(&offset)
+            || offset == cf::R12_POD_CTRL
+        {
+            self.wrote_reshift_or_pod = true;
+        }
+        if offset == cf::R11_SCPM_CTRL && (value & (1u32 << 31)) != 0 {
+            self.wrote_scpm_bit31 = true;
+        }
+        if offset == cf::ADA_FUSE_CTRL {
+            let cmd = value & cf::FUSE_CTRL_CMD_MASK;
+            if cmd == FUSE_CTRL_CMD_WRITE {
+                self.wrote_cmd_write = true;
+                return;
+            }
+            if cmd == cf::FUSE_CTRL_CMD_SENSE_CTRL {
+                self.wrote_cmd_sense_ctrl = true;
+                return;
+            }
+            if cmd == cf::ADA_FUSE_CMD_READ {
+                let rd1 = *self.mmio.get(&cf::ADA_FUSE_FUSETIME_RD1).unwrap_or(&0);
+                if self.mode == FakeR12Mode::StageBCorner1StallsAndRecovers
+                    && rd1 == cf::R12_RD1_CORNERS[1]
+                {
+                    self.stall_recover_ticks = 10;
+                    self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe008_0000);
+                    return;
+                }
+                self.read_ticks = 3;
+                return;
+            }
+            // CMD_IDLE (0)
+            if !self.stuck_nonidle
+                && self.stall_recover_ticks == 0
+                && self.sense_ticks == 0
+                && self.read_ticks == 0
+            {
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe004_0000);
+            }
+            return;
+        }
+        if offset == cf::ADA_FUSE_DEBUGCTRL {
+            let masked = value & cf::GA10X_DEBUGCTRL_ALL_DEFINED;
+            self.mmio.insert(offset, masked);
+            // Live GA102 RTL: ONLY bit 12 (RESENSE_FPF_DATA) self-triggers!
+            if (masked & cf::GA10X_DEBUGCTRL_RESENSE_FPF) != 0 {
+                if self.mode == FakeR12Mode::StuckNonIdleAfterStageA {
+                    self.stuck_nonidle = true;
+                    self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe006_0000);
+                    return;
+                }
+                self.sense_ticks = 4;
+                self.mmio.insert(cf::ADA_FUSE_CTRL, 0xe006_0000);
+                self.mmio.insert(cf::ADA_FUSE_CRC_STATUS, 0);
+                if self.mode == FakeR12Mode::StageCFpfFlicker {
+                    let rd1 = *self.mmio.get(&cf::ADA_FUSE_FUSETIME_RD1).unwrap_or(&0);
+                    if rd1 == cf::R12_RD1_CORNERS[2] && (masked & 0x0001_8001) == 0x0001_8001 {
+                        self.mmio.insert(cf::R12_FPF_CANARY_41B8, 0x0000_7fff);
+                    } else if rd1 == cf::GA10X_FUSETIME_RD1_STOCK {
+                        self.mmio.insert(cf::R12_FPF_CANARY_41B8, 0x0000_ffff);
+                    }
+                }
+            }
+            return;
+        }
+        self.mmio.insert(offset, value);
+    }
+}
+
+impl cf::CmpIo for FakeGa102R12 {
+    fn config_read(&mut self, _target: cf::PciTarget, _offset: u8) -> u32 {
+        u32::MAX
+    }
+    fn config_write16(&mut self, _target: cf::PciTarget, _offset: u8, _value: u16) -> bool {
+        false
+    }
+    fn delay_us(&mut self, _microseconds: u32) {}
+}
+
+#[test]
+fn round12_final_stock_sweep_zero_otp_readonly_ptrim_ppriv_clean_restore() {
+    let mut hw = FakeGa102R12::new(FakeR12Mode::Stock);
+    let r = cf::run_round12_final(&mut hw);
+
+    hw.assert_all_safety_invariants();
+    assert_eq!(r.outcome, cf::Round12Outcome::CompletedNoUnlock);
+
+    // Stage 12-0: NV_PTRIM, NV_PPRIV, RESHIFT/SCPM read-only captures
+    assert_eq!(r.ptrim_anchors[1], 0x7100_0000);
+    assert_eq!(r.ptrim_anchors[3], 0x0000_0006);
+    assert_eq!(r.ptrim_plm_total, 3);
+    assert_eq!(r.ptrim_plm_len, 3);
+    assert_eq!(r.ppriv_master[3], 0xffff_ff8f);
+    assert_eq!(r.ppriv_sys[6], 0x0000_0040);
+    assert_eq!(r.ppriv_trap_active, 1);
+    assert_eq!(r.ppriv_trap_len, 1);
+    assert_eq!(r.ppriv_trap_hits[0].offset, 0x0012_267c);
+    assert_eq!(r.ppriv_trap_hits[0].value, 0x0000_0040);
+    assert_eq!(r.scpm_ctrl_pre, 0x3000_0711);
+    assert!(!r.scpm_toggle_ran, "closed PLM 0x823b1c must skip SCPM toggle");
+
+    // Stage 12-A: first 7 non-bit12 masks stay IDLE; 8th (0x7880) self-triggers!
+    assert!(r.stage_a_ran);
+    assert_eq!(r.stage_a_rd2_rb, cf::R11_STRETCH_RD2);
+    for idx in 0..7 {
+        let c = &r.stage_a_cases[idx];
+        assert!(c.ran);
+        assert!(!c.saw_nonidle, "non-bit12 mask {:#x} should stay IDLE", c.mask);
+        assert_eq!(c.ctrl_after_dbg, 0xe004_0000);
+    }
+    let c7 = &r.stage_a_cases[7];
+    assert!(c7.ran);
+    assert_eq!(c7.mask, 0x7880);
+    assert_eq!(c7.ctrl_after_dbg, 0xe006_0000);
+    assert!(c7.saw_nonidle);
+    assert!(!c7.timed_out);
+    assert_eq!(c7.dbg_end, 0x6880); // ONLY bit 12 auto-cleared
+
+    // Stage 12-B: all 3 non-stalling RD1 corners x 5 margins cleanly read r0 & r126
+    assert!(r.stage_b_ran);
+    assert!(!r.stage_b_unrecovered_stall);
+    assert!(!r.stage_b_any_bitflip);
+    for corner in &r.stage_b_corners {
+        assert!(corner.ran);
+        assert!(!corner.stalled);
+        for cell in &corner.cells {
+            assert!(cell.ran);
+            assert_eq!(cell.r0_rdata, cf::R11_ROW0_WANT);
+            assert!(!cell.r0_stale);
+            assert!(!cell.r0_stalled);
+            assert_eq!(cell.r126_rdata, cf::R11_ROW126_WANT);
+            assert!(!cell.r126_stale);
+            assert!(!cell.r126_stalled);
+        }
+    }
+
+    // Stage 12-C: all 9 FPF+margin cases ran cleanly with zero flicker
+    assert!(r.stage_c_ran);
+    assert!(!r.stage_c_any_flicker);
+    assert!(!r.stage_c_stock_fpf_restored);
+    for gc in &r.stage_c_cases {
+        assert!(gc.ran);
+        assert!(gc.saw_nonidle);
+        assert!(!gc.timed_out);
+        assert!(!gc.flickered);
+        assert_eq!(gc.fpf_41b8, 0x0000_ffff);
+        assert_eq!(gc.fpf_4138, 0x0000_7fff);
+        assert_eq!(gc.fpf_41e0, 0x0000_0003);
+    }
+
+    // Stage 12-F clean restore & 2x Tensor + Quadro handoff
+    assert!(r.restore_ok);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round12_final_stage_b_recovers_from_stall_and_runs_benign_scpm_toggle_when_open() {
+    let mut hw = FakeGa102R12::new(FakeR12Mode::StageBCorner1StallsAndRecovers);
+    hw.mmio.insert(cf::R12_PLM_SECMON, 0xffff_ffff);
+    let r = cf::run_round12_final(&mut hw);
+
+    hw.assert_all_safety_invariants();
+    assert_eq!(r.outcome, cf::Round12Outcome::CompletedNoUnlock);
+
+    // Optional benign SCPM_EN clear & immediate restore when 0x823b1c is open
+    assert!(r.scpm_toggle_ran);
+    assert_eq!(r.scpm_after_clr, 0x3000_0710);
+    assert_eq!(r.scpm_restored, 0x3000_0711);
+    assert_eq!(hw.mmio.get(&cf::R11_SCPM_CTRL), Some(&0x3000_0711));
+
+    // Corner 0 ok, Corner 1 stalled & recovered cleanly, Corner 2 ok!
+    assert!(!r.stage_b_corners[0].stalled);
+    assert!(r.stage_b_corners[1].stalled);
+    assert!(r.stage_b_corners[1].recovered);
+    assert!(r.stage_b_corners[1].recover_polls >= 10);
+    assert!(!r.stage_b_corners[2].stalled);
+    assert!(!r.stage_b_unrecovered_stall);
+
+    // Stage 12-C ran corners 0 and 2, skipped stalling corner 1
+    assert!(r.stage_c_ran);
+    assert!(r.stage_c_cases[0].ran);
+    assert!(!r.stage_c_cases[3].ran);
+    assert!(!r.stage_c_cases[4].ran);
+    assert!(!r.stage_c_cases[5].ran);
+    assert!(r.stage_c_cases[6].ran);
+    assert!(r.restore_ok);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round12_final_stage_c_detects_fpf_canary_flicker_and_restores_stock_fpf() {
+    let mut hw = FakeGa102R12::new(FakeR12Mode::StageCFpfFlicker);
+    let r = cf::run_round12_final(&mut hw);
+
+    hw.assert_all_safety_invariants();
+    assert_eq!(r.outcome, cf::Round12Outcome::FpfFlickerDetected);
+    assert!(r.stage_c_any_flicker);
+    assert!(r.stage_c_cases[7].flickered);
+    assert_eq!(r.stage_c_cases[7].fpf_41b8, 0x0000_7fff);
+    assert!(r.stage_c_stock_fpf_restored);
+    assert_eq!(r.stage_c_post_41b8, 0x0000_ffff);
+    assert!(r.restore_ok);
+    assert!(r.post_handoff_ok);
+}
+
+#[test]
+fn round12_final_preflight_refuses_nonzero_wdata_and_skipped_stages_never_false_positive() {
+    // 1. Non-zero FUSEWDATA refuses at preflight with ZERO fuse/PTRIM/PPRIV writes
+    let mut hw1 = FakeGa102R12::new(FakeR12Mode::Stock);
+    hw1.mmio.insert(cf::ADA_FUSE_WDATA, 0x1234_5678);
+    let r1 = cf::run_round12_final(&mut hw1);
+    hw1.assert_all_safety_invariants();
+    assert_eq!(r1.outcome, cf::Round12Outcome::PreflightAborted);
+    assert!(!r1.stage_a_ran);
+    assert!(!r1.stage_b_ran);
+    assert!(!r1.stage_c_ran);
+    assert!(r1.post_handoff_ok);
+
+    // 2. Skipped Stage 12-B/C after stuck non-idle NEVER produces BreakthroughDetected
+    let mut hw2 = FakeGa102R12::new(FakeR12Mode::StuckNonIdleAfterStageA);
+    let r2 = cf::run_round12_final(&mut hw2);
+    hw2.assert_all_safety_invariants();
+    assert!(r2.stage_a_ran);
+    assert!(!r2.stage_b_ran);
+    assert!(!r2.stage_c_ran);
+    assert!(!r2.restore_ok);
+    assert_eq!(r2.outcome, cf::Round12Outcome::CompletedNoUnlock);
+    assert!(r2.post_handoff_ok);
 }
